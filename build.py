@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""Build script for Blogger theme and pages.
+
+Combines template.xml, global/ CSS/JS/SVG/config, and pages/ HTML/CSS/JS
+into deploy-ready Blogger artifacts under output/ without modifying template.xml.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import html
+import json
+import os
+import re
+import sys
+from urllib.parse import urlparse
+import xml.etree.ElementTree as ET
+
+from SEO.seo import RESERVED_DYNAMIC_TOKENS, SeoError, build_seo_tags
+
+
+ROOT = Path(__file__).resolve().parent
+GLOBAL_DIR = ROOT / "global"
+PAGES_DIR = ROOT / "pages"
+TEMPLATE_FILE = ROOT / "template.xml"
+ICONS_FILE = GLOBAL_DIR / "icons.svg"
+CONFIG_FILE = GLOBAL_DIR / "config.json"
+SEO_CONFIG_FILE = ROOT / "SEO" / "config.json"
+CONFIG_FILES = (CONFIG_FILE, SEO_CONFIG_FILE)
+OUTPUT_DIR = ROOT / "output"
+FINAL_XML = OUTPUT_DIR / "theme.xml"
+
+CORE_CSS_SECTIONS = (
+    ("/* {{GLOBAL_CSS}} */", Path("global/global.css")),
+    ("/* {{HOME_CSS}} */", Path("pages/home/home.css")),
+)
+
+GLOBAL_JS_FILE = Path("global/global.js")
+OPTIONAL_CONFIG_KEYS = frozenset({"OG_IMAGE_URL", "OG_IMAGE_ALT", "HOMEPAGE_LOGO_URL"})
+
+SEO_MARKER = "<!-- {{SEO_TAGS}} -->"
+CUSTOM_PAGES_CSS_MARKER = "<!-- {{CUSTOM_PAGES_CSS}} -->"
+JS_MARKER = "/* {{APP_JS}} */"
+SVG_MARKER = "<!-- {{SVG_SPRITE}} -->"
+HOME_HTML_MARKER = "<!-- {{HOME_HTML}} -->"
+HOME_HTML_FILE = Path("pages/home/home.html")
+
+RESERVED_PAGE_DIRS = frozenset({"home"})
+REQUIRED_ROOT_IDS: dict[str, str] = {}
+
+
+class BuildError(Exception):
+    """Raised when a source file or template validation check fails."""
+
+
+@dataclass(frozen=True)
+class BuildArtifact:
+    """A validated generated file, ready to be written to the output directory."""
+
+    path: Path
+    content: str
+
+
+@dataclass(frozen=True)
+class ArtifactResult:
+    """A generated artifact with its pre-write status and displayed size."""
+
+    artifact: BuildArtifact
+    status: str
+    size_bytes: int
+
+
+ANSI_RESET = "\033[0m"
+ANSI_LIGHT_GREY = "\033[37m"
+ANSI_DARK_GREY = "\033[90m"
+ANSI_GREEN = "\033[32m"
+ANSI_ORANGE = "\033[38;5;208m"
+ANSI_RED = "\033[31m"
+
+
+def read_text(path: Path) -> str:
+    if not path.is_file():
+        raise BuildError(f"Missing required source file: {path.relative_to(ROOT)}")
+    return path.read_text(encoding="utf-8")
+
+
+def validate_cdata_safe(content: str, label: str) -> None:
+    if "]]>" in content:
+        raise BuildError(f"{label} contains ']]>', which would break XML CDATA blocks.")
+
+
+def indent_lines(text: str, prefix: str) -> str:
+    lines = text.strip("\n").splitlines()
+    return "\n".join(f"{prefix}{line}" if line else "" for line in lines)
+
+
+def inject_marker(template: str, marker: str, content: str, label: str) -> str:
+    pattern = re.compile(rf"^(?P<indent>[ \t]*){re.escape(marker)}[ \t]*$", re.MULTILINE)
+    matches = list(pattern.finditer(template))
+    if not matches:
+        if marker not in template:
+            raise BuildError(f"Placeholder {marker!r} not found in {TEMPLATE_FILE.name} (needed for {label}).")
+        if template.count(marker) != 1:
+            raise BuildError(f"Placeholder {marker!r} appears multiple times in {TEMPLATE_FILE.name}.")
+        return template.replace(marker, content.strip("\n"), 1)
+
+    if len(matches) != 1:
+        raise BuildError(f"Placeholder {marker!r} appears multiple times in {TEMPLATE_FILE.name}.")
+
+    match = matches[0]
+    stripped = content.strip("\n")
+    if not stripped:
+        # Remove the whole placeholder line (and one trailing newline if present) so no blank gap remains.
+        end = match.end()
+        if end < len(template) and template[end : end + 1] == "\n":
+            end += 1
+        return template[: match.start()] + template[end:]
+
+    indented = indent_lines(stripped, match.group("indent"))
+    return template[: match.start()] + indented + template[match.end() :]
+
+
+def extract_svg_symbol_ids(svg_text: str) -> set[str]:
+    icons_rel = ICONS_FILE.relative_to(ROOT).as_posix()
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError as exc:
+        raise BuildError(f"{icons_rel} is not valid XML: {exc}") from exc
+
+    ids: set[str] = set()
+    for elem in root.iter():
+        if elem.tag.endswith("symbol"):
+            sym_id = elem.attrib.get("id", "").strip()
+            if sym_id:
+                ids.add(sym_id)
+    if not ids:
+        raise BuildError(f"{icons_rel} defines no <symbol id='...'> elements.")
+    return ids
+
+
+def validate_icon_refs(text: str, label: str, available_ids: set[str]) -> None:
+    refs = re.findall(r"""<use\b[^>]*\bhref=['"]#([a-zA-Z0-9_-]+)['"]""", text)
+    missing = sorted({ref for ref in refs if ref not in available_ids})
+    if missing:
+        raise BuildError(f"{label} references unknown SVG symbol(s): {', '.join(missing)}")
+
+
+def load_global_config(config_paths: tuple[Path, ...]) -> dict[str, str]:
+    config: dict[str, str] = {}
+    sources: dict[str, str] = {}
+
+    for config_path in config_paths:
+        raw = read_text(config_path)
+        rel_posix = config_path.relative_to(ROOT).as_posix()
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise BuildError(f"{rel_posix} is not valid JSON: {exc}") from exc
+        if not isinstance(data, dict):
+            raise BuildError(f"{rel_posix} must contain a JSON object.")
+        for key, val in data.items():
+            if not isinstance(key, str) or not isinstance(val, str):
+                raise BuildError(f"{rel_posix} entries must be string key/value pairs.")
+            if key in config:
+                raise BuildError(f"Duplicate config key {key!r} in {rel_posix} (already defined in {sources[key]}).")
+            config[key] = val
+            sources[key] = rel_posix
+
+    if not config.get("SEP", "").strip():
+        config["SEP"] = "|"
+        sources["SEP"] = "default"
+    for key in ("DEFAULT_TITLE", "DEFAULT_DESCRIPTION", "HOMEPAGE_TITLE"):
+        if not config.get(key, "").strip():
+            source = sources.get(key, "SEO/config.json")
+            raise BuildError(f"{source}: {key} must not be missing or empty.")
+
+    ref_pattern = re.compile(r"\{\{([A-Za-z0-9_]+)\}\}")
+
+    def _resolve_value(target_key: str, stack: set[str]) -> str:
+        if target_key in stack:
+            raise BuildError(f"Circular config reference involving {target_key!r} in {sources[target_key]}.")
+        stack.add(target_key)
+        resolved = ref_pattern.sub(
+            lambda m: _resolve_ref(m.group(1), stack, sources[target_key]),
+            config[target_key],
+        )
+        stack.remove(target_key)
+        config[target_key] = resolved
+        return resolved
+
+    def _resolve_ref(ref_key: str, stack: set[str], origin: str) -> str:
+        if ref_key in RESERVED_DYNAMIC_TOKENS:
+            return f"{{{{{ref_key}}}}}"
+        if ref_key not in config:
+            raise BuildError(f"{origin} references missing config variable: '{{{{{ref_key}}}}}'")
+        if ref_key == "TAGLINE" and not config[ref_key].strip():
+            raise BuildError(f"{origin} references TAGLINE, but TAGLINE is empty.")
+        return _resolve_value(ref_key, stack)
+
+    for key in list(config):
+        _resolve_value(key, set())
+
+    return config
+
+
+def build_config_href(key: str, val: str, config: dict[str, str], allow_raw: bool = False) -> str | None:
+    if key.startswith("EMAIL"):
+        return f"mailto:{val}"
+    if key.startswith("PHONE"):
+        digits = re.sub(r"\D", "", val)
+        if not digits:
+            return "#"
+        prefix = "+" if val.startswith("+") else ""
+        return f"tel:{prefix}{digits}"
+    if key.startswith("WHATSAPP"):
+        digits = re.sub(r"\D", "", val)
+        if not digits:
+            return config.get("CONTACT_PATH", "/p/contact.html")
+        return f"https://wa.me/{digits}"
+    return val if allow_raw else None
+
+
+def is_valid_http_url(val: str) -> bool:
+    if not val or any(ch.isspace() for ch in val):
+        return False
+    parsed = urlparse(val)
+    host = parsed.hostname
+    return (
+        parsed.scheme.lower() in {"http", "https"}
+        and bool(parsed.netloc)
+        and bool(host)
+        and ("." in host or host == "localhost")
+    )
+
+
+def hydrate_config_tokens(html_text: str, label: str, config: dict[str, str]) -> str:
+    pattern = re.compile(r"\{\{(?:(href):)?([A-Za-z0-9_]+)\}\}")
+
+    def _replace(match: re.Match[str]) -> str:
+        mode = match.group(1)
+        key = match.group(2)
+
+        if key not in config:
+            if key not in OPTIONAL_CONFIG_KEYS:
+                raise BuildError(f"{label} references missing or empty config variable: {match.group(0)!r}")
+            val = ""
+        else:
+            val = config[key].strip()
+            if not val and key not in OPTIONAL_CONFIG_KEYS:
+                raise BuildError(f"{label} references missing or empty config variable: {match.group(0)!r}")
+
+        if key == "HOMEPAGE_LOGO_URL" and val and not is_valid_http_url(val):
+            val = ""
+
+        if mode == "href":
+            href_val = build_config_href(key, val, config, allow_raw=True)
+            return html.escape(href_val or "", quote=True)
+
+        return html.escape(val, quote=True)
+
+    result = pattern.sub(_replace, html_text)
+    leftover = re.findall(r"\{\{[^}]+\}\}", result)
+    if leftover:
+        raise BuildError(f"{label} contains invalid or unresolved placeholder(s): {', '.join(sorted(set(leftover)))}")
+    return result
+
+
+def discover_standalone_pages() -> list[Path]:
+    """Return sorted standalone page directories under pages/."""
+    if not PAGES_DIR.is_dir():
+        raise BuildError("Missing required pages directory: pages")
+
+    pages: list[Path] = []
+    for entry in sorted(PAGES_DIR.iterdir(), key=lambda p: p.name):
+        if not entry.is_dir():
+            continue
+        if entry.name.startswith(".") or entry.name.startswith("__"):
+            continue
+        if entry.name in RESERVED_PAGE_DIRS:
+            continue
+        pages.append(entry)
+    return pages
+
+
+def format_page_label(folder_name: str) -> str:
+    return folder_name.replace("-", " ").replace("_", " ").title()
+
+
+def build_css_block(rel_path: Path) -> str:
+    content = read_text(ROOT / rel_path).strip("\n")
+    validate_cdata_safe(content, rel_path.as_posix())
+    return content
+
+
+def build_custom_pages_css(page_dirs: list[Path]) -> str:
+    """Build <style> blocks for standalone pages that have a non-empty <page>.css."""
+    blocks: list[str] = []
+    for page_dir in page_dirs:
+        css_file = page_dir / f"{page_dir.name}.css"
+        if not css_file.is_file():
+            continue
+        raw = css_file.read_text(encoding="utf-8")
+        if not raw.strip():
+            continue
+        rel_path = css_file.relative_to(ROOT).as_posix()
+        validate_cdata_safe(raw, rel_path)
+        label = format_page_label(page_dir.name)
+        css_body = raw.strip("\n")
+        blocks.append(
+            "\n".join(
+                [
+                    f"<!-- {label} Styles -->",
+                    "<style type='text/css'>",
+                    "/*<![CDATA[*/",
+                    css_body,
+                    "/*]]>*/",
+                    "</style>",
+                ]
+            )
+        )
+    return "\n\n".join(blocks)
+
+
+def build_js_bundle(page_dirs: list[Path], available_ids: set[str]) -> str:
+    modules: list[tuple[Path, str]] = [
+        (GLOBAL_JS_FILE, read_text(ROOT / GLOBAL_JS_FILE).strip("\n")),
+    ]
+    for page_dir in page_dirs:
+        js_file = page_dir / f"{page_dir.name}.js"
+        if not js_file.is_file():
+            continue
+        raw = js_file.read_text(encoding="utf-8")
+        if not raw.strip():
+            continue
+        modules.append((js_file.relative_to(ROOT), raw.strip("\n")))
+
+    parts: list[str] = ["(function () {", "  'use strict';"]
+    for rel_path, raw in modules:
+        rel_posix = rel_path.as_posix()
+        validate_cdata_safe(raw, rel_posix)
+        validate_icon_refs(raw, rel_posix, available_ids)
+        parts.append("")
+        parts.append(indent_lines(raw, "  "))
+    parts.append("})();")
+    return "\n".join(parts)
+
+
+def validate_final_xml(xml_text: str) -> None:
+    leftover = re.findall(r"\{\{[^}]+\}\}", xml_text)
+    if leftover:
+        raise BuildError(f"Unresolved template placeholder(s) in {FINAL_XML.name}: {', '.join(sorted(set(leftover)))}")
+    try:
+        ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        raise BuildError(f"Generated {FINAL_XML.name} is not valid XML: {exc}") from exc
+
+
+def write_utf8(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    normalized = content.rstrip("\n") + "\n"
+    path.write_text(normalized, encoding="utf-8", newline="\n")
+
+
+def colorize(text: str, color: str, enabled: bool) -> str:
+    return f"{color}{text}{ANSI_RESET}" if enabled else text
+
+
+def terminal_color_enabled(stream: object) -> bool:
+    return (
+        bool(getattr(stream, "isatty", lambda: False)())
+        and "NO_COLOR" not in os.environ
+        and os.environ.get("TERM") != "dumb"
+    )
+
+
+def classify_artifact(artifact: BuildArtifact) -> ArtifactResult:
+    """Compare generated content with the previous output before it is replaced."""
+    normalized = artifact.content.rstrip("\n") + "\n"
+    generated = normalized.encode("utf-8")
+    if not artifact.path.is_file():
+        status = "[NEW]"
+    elif artifact.path.read_bytes() != generated:
+        status = "[UPDATED]"
+    else:
+        status = "[UNCHANGED]"
+    return ArtifactResult(artifact, status, len(generated))
+
+
+def format_success_rows(results: list[ArtifactResult], color_enabled: bool) -> list[str]:
+    """Render success rows with fixed marker, path, separator, and size columns."""
+    if not results:
+        return []
+
+    path_width = max(len(result.artifact.path.relative_to(ROOT).as_posix()) for result in results)
+    marker_value_width = max(1, len(str(len(results) - 1)))
+    number_width = max(
+        len(f"{result.size_bytes / 1024.0:.1f}") for result in results
+    )
+    rows: list[str] = []
+    for index, result in enumerate(results):
+        symbol = "*" if index == 0 else str(index)
+        marker = colorize(
+            f"[ {symbol:<{marker_value_width}} ]", ANSI_LIGHT_GREY, color_enabled
+        )
+        path_text = result.artifact.path.relative_to(ROOT).as_posix().ljust(path_width)
+        separator = colorize("|", ANSI_DARK_GREY, color_enabled)
+        size_text = f"{result.size_bytes / 1024.0:>{number_width}.1f} KB"
+        if result.status == "[NEW]":
+            status_color = ANSI_GREEN
+        elif result.status == "[UPDATED]":
+            status_color = ANSI_ORANGE
+        else:
+            status_color = ANSI_DARK_GREY
+        status_text = colorize(result.status, status_color, color_enabled)
+        rows.append(f"{marker}  {path_text}  {separator}  {size_text}  {status_text}")
+    return rows
+
+
+def format_warning_rows(warnings: list[str], color_enabled: bool) -> list[str]:
+    parsed: list[tuple[str, str]] = []
+    for warning in warnings:
+        match = re.match(r"(pages/[^ ]+) has no seo\.json", warning)
+        if match:
+            parsed.append((match.group(1).rstrip("/") + "/", "This page has no seo.json"))
+        else:
+            parsed.append(("build", warning))
+
+    path_width = max((len(path) for path, _ in parsed), default=0)
+    rows: list[str] = []
+    for path, message in parsed:
+        marker = colorize("[ x ]", ANSI_ORANGE, color_enabled)
+        separator = colorize("|", ANSI_DARK_GREY, color_enabled)
+        rows.append(f"{marker}  {path.ljust(path_width)}  {separator}  {message}")
+    return rows
+
+
+def format_failure_row(error: Exception, color_enabled: bool) -> str:
+    message = str(error)
+    match = re.search(
+        r"(?:SEO|global|pages|output)/[^\s:]+|template\.xml|theme\.xml",
+        message,
+    )
+    if match:
+        path = match.group(0)
+        if path == "theme.xml":
+            path = "output/theme.xml"
+        before = message[: match.start()].strip(" :")
+        after = message[match.end() :].strip(" :")
+        if before == "Generated":
+            before = ""
+        elif before.endswith(" in"):
+            before = before[:-3]
+        details = ": ".join(part for part in (before, after) if part)
+    else:
+        path = "build"
+        details = message
+    marker = colorize("[ x ]", ANSI_RED, color_enabled)
+    separator = colorize("|", ANSI_DARK_GREY, color_enabled)
+    return f"{marker}  {path}  {separator}  {details}"
+
+
+def emit_report(lines: list[str], stream: object, color_enabled: bool) -> None:
+    """Write a report with one blank line before and after it."""
+    write = getattr(stream, "write")
+    write("\n" + "\n".join(lines) + "\n\n")
+
+
+def prepare_build() -> tuple[list[BuildArtifact], list[str]]:
+    """Generate and validate all output files without writing them."""
+    template = read_text(TEMPLATE_FILE)
+    icons_svg = read_text(ICONS_FILE)
+    available_icons = extract_svg_symbol_ids(icons_svg)
+    page_dirs = discover_standalone_pages()
+    global_config = load_global_config(CONFIG_FILES)
+
+    rendered = template
+
+    for marker, css_path in CORE_CSS_SECTIONS:
+        css_block = build_css_block(css_path)
+        rendered = inject_marker(rendered, marker, css_block, css_path.as_posix())
+
+    custom_pages_css = build_custom_pages_css(page_dirs)
+    rendered = inject_marker(rendered, CUSTOM_PAGES_CSS_MARKER, custom_pages_css, "standalone pages CSS")
+
+    js_bundle = build_js_bundle(page_dirs, available_icons)
+    rendered = inject_marker(rendered, JS_MARKER, js_bundle, "bundled JS")
+
+    rendered = inject_marker(rendered, SVG_MARKER, icons_svg, ICONS_FILE.relative_to(ROOT).as_posix())
+
+    home_html = read_text(ROOT / HOME_HTML_FILE)
+    validate_icon_refs(home_html, HOME_HTML_FILE.as_posix(), available_icons)
+    home_html = hydrate_config_tokens(home_html, HOME_HTML_FILE.as_posix(), global_config)
+    rendered = inject_marker(rendered, HOME_HTML_MARKER, home_html.strip(), HOME_HTML_FILE.as_posix())
+    warnings: list[str] = []
+    seo_tags = build_seo_tags(PAGES_DIR, global_config, warnings=warnings)
+    rendered = inject_marker(rendered, SEO_MARKER, seo_tags, "SEO tags")
+    rendered = hydrate_config_tokens(rendered, TEMPLATE_FILE.name, global_config)
+
+    validate_final_xml(rendered)
+    artifacts = [BuildArtifact(FINAL_XML, rendered)]
+
+    for page_dir in page_dirs:
+        page_name = page_dir.name
+        html_file = page_dir / f"{page_name}.html"
+        if not html_file.is_file():
+            continue
+        page_html = html_file.read_text(encoding="utf-8")
+        if not page_html.strip():
+            continue
+        rel_posix = html_file.relative_to(ROOT).as_posix()
+        validate_icon_refs(page_html, rel_posix, available_icons)
+        page_html = hydrate_config_tokens(page_html, rel_posix, global_config)
+        expected_id = REQUIRED_ROOT_IDS.get(page_name)
+        if expected_id and f'id="{expected_id}"' not in page_html and f"id='{expected_id}'" not in page_html:
+            raise BuildError(f"{rel_posix} must contain root element id={expected_id!r}.")
+        out_path = OUTPUT_DIR / f"{page_name}.html"
+        artifacts.append(BuildArtifact(out_path, page_html))
+
+    return artifacts, warnings
+
+
+def run_build() -> None:
+    artifacts, warnings = prepare_build()
+    results = [classify_artifact(artifact) for artifact in artifacts]
+    for artifact in artifacts:
+        write_utf8(artifact.path, artifact.content)
+
+    color_enabled = terminal_color_enabled(sys.stdout)
+    lines = ["Build succeeded:", *format_success_rows(results, color_enabled)]
+    if warnings:
+        lines.extend(["", colorize("Warnings:", ANSI_ORANGE, color_enabled)])
+        lines.extend(format_warning_rows(warnings, color_enabled))
+    emit_report(lines, sys.stdout, color_enabled)
+
+
+def main() -> int:
+    try:
+        run_build()
+    except (BuildError, SeoError) as exc:
+        color_enabled = terminal_color_enabled(sys.stderr)
+        emit_report(
+            ["Build failed:", format_failure_row(exc, color_enabled)],
+            sys.stderr,
+            color_enabled,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

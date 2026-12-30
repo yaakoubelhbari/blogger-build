@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE html>
+<html b:css='false' b:defaultwidgetversion='2' b:js='false' b:layoutsVersion='3' b:responsive='true' expr:dir='data:blog.languageDirection' expr:lang='data:blog.locale.language' xmlns='http://www.w3.org/1999/xhtml' xmlns:b='http://www.google.com/2005/gml/b' xmlns:data='http://www.google.com/2005/gml/data' xmlns:expr='http://www.google.com/2005/gml/expr'>
+
+<head>
+    <meta content='text/html; charset=UTF-8' http-equiv='Content-Type'/>
+    <meta content='width=device-width, initial-scale=1' name='viewport'/>
+    <meta content='#ffffff' name='theme-color'/>
+
+    <!-- {{SEO_TAGS}} -->
+
+    <b:if cond='data:blog.homepageUrl'>
+        <link expr:href='path(data:blog.homepageUrl.canonical, &quot;favicon.ico&quot;)' rel='icon' type='image/x-icon'/>
+    </b:if>
+
+    <b:skin><![CDATA[]]></b:skin>
+
+    <!-- blogger resets -->
+    <style type='text/css'>
+    /*<![CDATA[*/
+    .cookie-choices-info,
+    .cookie-choices-inner,
+    #cookieChoiceInfo,
+    .blog-pager,
+    .main-heading,
+    .skip-navigation,
+    .sidebar,
+    #sidebar,
+    #navbar-iframe,
+    .status-msg-wrap,
+    .quickedit {
+      display: none !important;
+    }
+    /*]]>*/
+    </style>
+
+    <!-- javascript -->
+    <script type='text/javascript'>
+    //<![CDATA[
+    /* {{APP_JS}} */
+    //]]>
+    </script>
+
+    <!-- global -->
+    <style type='text/css'>
+    /*<![CDATA[*/
+    /* {{GLOBAL_CSS}} */
+    /*]]>*/
+    </style>
+
+    <!-- {{CUSTOM_PAGES_CSS}} -->
+
+    <!-- homepage -->
+    <style type='text/css'>
+    /*<![CDATA[*/
+    /* {{HOME_CSS}} */
+    /*]]>*/
+    </style>
+&lt;/head&gt;
+&lt;!--&lt;head&gt;
+
+</head>-->
+
+<body>
+    <!-- {{SVG_SPRITE}} -->
+    <header class='centered-top-container' role='banner'>
+
+        <div class='centered-top'>
+            <div class='centered-top-firstline'>
+                <div class='main_header_elements'>
+                    <button aria-controls='site-nav-drawer' aria-expanded='false' aria-label='Open menu' class='site-menu-btn' id='site-menu-btn' type='button'>
+                        <svg aria-hidden='true'><use href='#icon-menu'/></svg>
+                    </button>
+                    <div class='blog-name'>
+                        <b:section class='header' id='header' showaddelement='yes'>
+                          <b:widget id='Header1' locked='false' title='Header' type='Header' version='2' visible='true'>
+                            <b:includable id='main'>
+                              <div class='header-widget'>
+                                <b:if cond='&quot;{{HOMEPAGE_LOGO_URL}}&quot; != &quot;&quot;'>
+                                  <a class='header-image-wrapper' expr:href='data:blog.homepageUrl'>
+                                    <img expr:alt='data:title' src='{{HOMEPAGE_LOGO_URL}}'/>
+                                  </a>
+                                  <div class='replaced visual-hidden'>
+                                    <h1><data:title/></h1>
+                                  </div>
+                                <b:elseif cond='data:useImage or data:sourceUrl'/>
+                                  <a class='header-image-wrapper' expr:href='data:blog.homepageUrl'>
+                                    <img expr:alt='data:title' expr:src='data:sourceUrl'/>
+                                  </a>
+                                  <div class='replaced visual-hidden'>
+                                    <h1><data:title/></h1>
+                                  </div>
+                                <b:else/>
+                                  <div class='replaced-text-only'>
+                                    <h1>
+                                      <a expr:href='data:blog.homepageUrl'><data:title/></a>
+                                    </h1>
+                                  </div>
+                                </b:if>
+                              </div>
+                            </b:includable>
+                            <b:includable id='behindImageStyle'/>
+                            <b:includable id='description'/>
+                            <b:includable id='image'/>
+                            <b:includable id='title'/>
+                          </b:widget>
+                        </b:section>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div aria-hidden='true' class='site-nav-backdrop' id='site-nav-backdrop'></div>
+    <aside aria-hidden='true' aria-label='Site navigation' class='site-nav-drawer' id='site-nav-drawer'>
+        <div class='site-nav-head'>
+            <button aria-label='Close menu' class='site-nav-close' id='site-nav-close' type='button'>
+                <svg aria-hidden='true'><use href='#icon-close'/></svg>
+            </button>
+        </div>
+        <nav aria-label='Main Navigation' class='site-nav-links'>
+            <a class='site-nav-link' href='/'>Home</a>
+            <a class='site-nav-link' href='/#features'>Key Features</a>
+            <a class='site-nav-link' href='/#how-it-works'>How It Works</a>
+            <a class='site-nav-link' href='/#commands'>Commands</a>
+            <a class='site-nav-link' href='{{CONTACT_PATH}}'>Contact</a>
+        </nav>
+        <div class='site-nav-foot'>
+            &#169; 2026 {{WEBSITE_NAME}}
+        </div>
+    </aside>
+
+    <main class='container main-content'>
+      <div class='post-area'>
+        <b:section class='main' id='page_body' showaddelement='yes'>
+          <b:widget id='Blog1' locked='false' title='Blog Posts' type='Blog' version='2' visible='true'>
+            <b:includable id='main' var='top'>
+              <b:if cond='data:view.isHomepage'>
+                <!-- {{HOME_HTML}} -->
+              <b:else/>
+
+                <b:loop values='data:posts' var='post'>
+                  <div class='post'>
+                    <div class='post-body'>
+                      <data:post.body/>
+                    </div>
+                  </div>
+                </b:loop>
+              </b:if>
+            </b:includable>
+            <b:includable id='aboutPostAuthor'/>
+            <b:includable id='addComments'/>
+            <b:includable id='commentAuthorAvatar'/>
+            <b:includable id='commentDeleteIcon' var='comment'/>
+            <b:includable id='commentForm' var='post'/>
+            <b:includable id='commentFormIframeSrc' var='post'/>
+            <b:includable id='commentItem' var='comment'/>
+            <b:includable id='commentList' var='comments'/>
+            <b:includable id='commentPicker' var='post'/>
+            <b:includable id='comments' var='post'/>
+            <b:includable id='commentsTitle'/>
+            <b:includable id='feedLinks'/>
+            <b:includable id='feedLinksBody'/>
+            <b:includable id='homePageLink'/>
+            <b:includable id='iframeComments'/>
+            <b:includable id='inlineAd'/>
+            <b:includable id='nextPageLink'/>
+            <b:includable id='post'/>
+            <b:includable id='postBody'/>
+            <b:includable id='postBodySnippet'/>
+            <b:includable id='postCommentsAndAd'/>
+            <b:includable id='postCommentsLink'/>
+            <b:includable id='postFooter'/>
+            <b:includable id='postFooterAuthorProfile'/>
+            <b:includable id='postHeader'/>
+            <b:includable id='postMeta'/>
+            <b:includable id='postPagination'/>
+            <b:includable id='postTitle'/>
+            <b:includable id='previousPageLink'/>
+            <b:includable id='snippetedPostByline'/>
+            <b:includable id='snippetedPostContent'/>
+            <b:includable id='snippetedPostThumbnail'/>
+            <b:includable id='snippetedPostTitle'/>
+            <b:includable id='snippetedPosts'/>
+            <b:includable id='threadedCommentForm'/>
+            <b:includable id='threadedCommentJs'/>
+            <b:includable id='threadedComments'/>
+            <b:includable id='tooltipCss'/>
+          </b:widget>
+        </b:section>
+      </div>
+    </main>
+
+    <footer class='site-footer' role='contentinfo'>
+      <div class='footer-inner'>
+        <div class='footer-container'>
+          <div class='footer-copyright'>
+            &#169; 2026 {{COMPANY_NAME}}. Modular build tooling for Blogger.
+          </div>
+          <nav aria-label='Footer Navigation' class='footer-links'>
+            <a href='/#features'>Features</a>
+            <span class='footer-sep'>&#183;</span>
+            <a href='/#how-it-works'>How It Works</a>
+            <span class='footer-sep'>&#183;</span>
+            <a href='/#commands'>Commands</a>
+            <span class='footer-sep'>&#183;</span>
+            <a href='{{CONTACT_PATH}}'>Contact</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+<!--</body>--></body>
+</html>

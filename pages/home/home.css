@@ -1,0 +1,494 @@
+.home {
+  width: 100%;
+}
+
+.lp-btn-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.lp-btn-lg {
+  min-height: 46px;
+  padding: 11px 24px;
+  font-size: 15px;
+}
+
+.home code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: var(--heading-color);
+}
+
+/* 1. Hero Section */
+.lp-hero {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 5.5rem 0 4.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.lp-hero-copy {
+  max-width: 720px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.lp-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4.6vw, 50px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: var(--heading-color);
+  max-inline-size: 20ch;
+  text-wrap: balance;
+  margin: 0 0 18px;
+}
+
+.lp-hero-subtitle {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--text-body);
+  max-width: 58ch;
+  margin: 0 0 28px;
+}
+
+.lp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+/* Shared Section Rhythm */
+.lp-section {
+  padding: 3rem 0;
+}
+
+.lp-section + .lp-section {
+  border-top: 1px solid var(--border-color);
+}
+
+.lp-section-surface {
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  padding: 48px 36px;
+  margin: 1rem 0 3rem;
+}
+
+.lp-section-head {
+  max-width: 640px;
+  margin-bottom: 36px;
+}
+
+.lp-section-eyebrow {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--primary-color);
+  margin-bottom: 10px;
+}
+
+.lp-section-title {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--heading-color);
+  text-wrap: balance;
+  margin: 0 0 12px;
+}
+
+.lp-section-sub {
+  font-size: var(--text-size-normal);
+  line-height: 1.6;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* 2. Key Features Grid */
+.lp-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.lp-benefit-card {
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--duration-base) ease;
+}
+
+.lp-benefit-card:hover {
+  border-color: var(--border-strong);
+}
+
+.lp-benefit-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.lp-benefit-num {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.lp-icon-box {
+  color: var(--primary-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-shrink: 0;
+}
+
+.lp-icon-box svg {
+  width: 20px;
+  height: 20px;
+}
+
+.lp-card-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--heading-color);
+  margin: 0 0 10px;
+}
+
+.lp-card-desc {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-body);
+  margin: 0;
+}
+
+/* 3. How It Works */
+.lp-steps-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.lp-step-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  border-left: 1px solid var(--border-color);
+  padding: 26px 22px 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-step-card:first-child {
+  border-left: none;
+  padding-left: 0;
+}
+
+.lp-step-card:last-child {
+  padding-right: 0;
+}
+
+.lp-step-label {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--heading-color);
+  color: var(--on-primary);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  margin-bottom: 14px;
+}
+
+.lp-step-title {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--heading-color);
+  margin: 0 0 8px;
+}
+
+.lp-step-desc {
+  font-size: 14.5px;
+  line-height: 1.58;
+  color: var(--text-body);
+  margin: 0;
+}
+
+/* 4. Quick Commands Band */
+.lp-cta-band {
+  margin-top: 0;
+  background: var(--ink-surface);
+  color: var(--on-primary);
+  border-radius: 22px;
+  padding: 52px 36px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ink-border);
+}
+
+.lp-cta-content {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.lp-cta-eyebrow {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-eyebrow);
+  margin-bottom: 12px;
+}
+
+.lp-cta-title {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.4vw, 36px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--on-primary);
+  text-wrap: balance;
+  margin: 0 0 14px;
+}
+
+.lp-cta-desc {
+  font-size: var(--text-size-normal);
+  line-height: 1.65;
+  color: var(--ink-body);
+  margin: 0 0 24px;
+}
+
+.bb-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 auto 28px;
+}
+
+.bb-cmd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  text-align: left;
+}
+
+.bb-cmd-row code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13.5px;
+  color: #f8fafc;
+  overflow-wrap: anywhere;
+}
+
+.bb-cmd-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+.bb-cmd-copy:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--ink-muted);
+}
+
+.bb-cmd-copy:focus-visible {
+  outline: 2px solid var(--ink-eyebrow);
+  outline-offset: 2px;
+}
+
+.bb-cmd-copy svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lp-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.lp-cta-primary {
+  background: var(--on-primary);
+  color: var(--heading-color);
+  min-height: 46px;
+  padding: 11px 24px;
+  font-size: 15px;
+}
+
+.lp-cta-primary:hover {
+  background: var(--surface-muted);
+  color: var(--heading-color);
+}
+
+.lp-cta-secondary {
+  background: transparent;
+  color: var(--on-primary);
+  border-color: var(--text-muted);
+  min-height: 46px;
+  padding: 11px 24px;
+  font-size: 15px;
+}
+
+.lp-cta-secondary:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--ink-muted);
+  color: var(--on-primary);
+}
+
+.lp-cta-reassurance {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+.lp-cta-reassurance code {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 980px) {
+  .lp-hero {
+    padding: 3.5rem 0;
+  }
+
+  .lp-benefits-grid,
+  .lp-steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lp-step-card {
+    padding: 24px 20px;
+  }
+
+  .lp-step-card:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+  }
+
+  .lp-step-card:nth-child(even) {
+    padding-right: 0;
+  }
+
+  .lp-step-card:nth-child(n+3) {
+    border-top: 1px solid var(--border-color);
+    padding-bottom: 4px;
+  }
+}
+
+@media (max-width: 760px) {
+  .lp-hero {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .lp-hero-copy {
+    margin: 0 auto;
+    align-items: center;
+  }
+
+  .lp-hero-actions {
+    justify-content: center;
+  }
+
+  .lp-benefits-grid,
+  .lp-steps-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-section-surface {
+    padding: 32px 20px;
+  }
+
+  .lp-step-card,
+  .lp-step-card:nth-child(odd),
+  .lp-step-card:nth-child(even),
+  .lp-step-card:nth-child(n+3) {
+    padding: 20px 0;
+    border-left: none;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .lp-step-card:first-child {
+    border-top: none;
+    padding-top: 22px;
+  }
+
+  .lp-step-card:last-child {
+    padding-bottom: 4px;
+  }
+
+  .lp-hero-actions .bs-btn,
+  .lp-cta-actions .bs-btn {
+    width: 100%;
+  }
+
+  .lp-cta-band {
+    padding: 3rem 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-benefit-card,
+  .bb-cmd-copy,
+  .bs-btn {
+    transition: none;
+  }
+}

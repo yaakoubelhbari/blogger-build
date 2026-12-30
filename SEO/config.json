@@ -1,0 +1,16 @@
+{
+  "SEP": "|",
+  "TAGLINE": "Modular Build & SEO Pipeline for Blogger",
+  "HOMEPAGE_TITLE": "{{WEBSITE_NAME}} {{SEP}} {{TAGLINE}}",
+  "DEFAULT_TITLE": "{{DYNAMIC_NAME}} {{SEP}} {{WEBSITE_NAME}}",
+  "DEFAULT_DESCRIPTION": "A zero-dependency Python build and SEO pipeline that compiles modular templates, global assets, and standalone pages into validated Blogger XML and HTML.",
+
+  "DEFAULT_ROBOTS": "index, follow, max-image-preview:large",
+  "OG_TYPE": "website",
+  "OG_LOCALE": "en_US",
+  "OG_IMAGE_URL": "",
+  "OG_IMAGE_ALT": "",
+  "OG_IMAGE_WIDTH": "",
+  "OG_IMAGE_HEIGHT": "",
+  "TWITTER_CARD": "summary_large_image"
+}

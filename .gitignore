@@ -1,0 +1,13 @@
+# Generated build artifacts (recreate with: python3 build.py)
+output/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

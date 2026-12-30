@@ -1,0 +1,9 @@
+{
+  "path": "/p/contact.html",
+  "title": "Contact {{SEP}} {{WEBSITE_NAME}}",
+  "description": "Example contact page built with Blogger Build demonstrating token hydration, scoped assets, and ContactPage JSON-LD metadata.",
+  "robots": "",
+  "image_url": "",
+  "image_alt": "",
+  "schema_type": "ContactPage"
+}

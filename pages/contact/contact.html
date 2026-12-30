@@ -1,0 +1,94 @@
+<div class="ct-wrap" id="ct-app">
+  <div class="page-header">
+    <h1>Contact {{WEBSITE_NAME}}</h1>
+    <p>
+      Questions about the <code class="ct-code">blogger-build</code> pipeline, template markers, SEO configuration, or reporting an issue? Use any of the example contact channels below.
+    </p>
+  </div>
+
+  <!-- Primary Contact Channels: Email, Phone, Mailing Address -->
+  <section class="ct-channels" aria-label="Contact channels">
+    <article class="ct-card" aria-labelledby="ct-email-heading">
+      <div class="ct-card-head">
+        <h2 class="ct-card-title" id="ct-email-heading">Email</h2>
+        <span class="ct-icon" aria-hidden="true">
+          <svg><use href="#icon-mail"/></svg>
+        </span>
+      </div>
+      <p class="ct-card-desc">
+        Send questions about config tokens, standalone page bundles, or SEO tag generation.
+      </p>
+      <div class="ct-value-box">
+        <a class="ct-value-link" id="ct-email-link" href="{{href:EMAIL_SUPPORT}}">{{EMAIL_SUPPORT}}</a>
+      </div>
+      <div class="ct-card-actions">
+        <a class="bs-btn bs-btn-primary ct-card-btn" id="ct-email-cta" href="{{href:EMAIL_SUPPORT}}">
+          <svg aria-hidden="true"><use href="#icon-mail"/></svg>
+          <span>Send email</span>
+        </a>
+      </div>
+    </article>
+
+    <article class="ct-card" aria-labelledby="ct-phone-heading">
+      <div class="ct-card-head">
+        <h2 class="ct-card-title" id="ct-phone-heading">Phone</h2>
+        <span class="ct-icon" aria-hidden="true">
+          <svg><use href="#icon-phone"/></svg>
+        </span>
+      </div>
+      <p class="ct-card-desc">
+        Example phone line available during listed hours ({{WORKING_HOURS}}).
+      </p>
+      <div class="ct-value-box">
+        <a class="ct-value-link ct-value-mono" id="ct-phone-link" href="{{href:PHONE_CONTACT}}">{{PHONE_CONTACT}}</a>
+      </div>
+      <div class="ct-card-actions">
+        <a class="bs-btn bs-btn-secondary ct-card-btn" id="ct-phone-cta" href="{{href:PHONE_CONTACT}}">
+          <svg aria-hidden="true"><use href="#icon-phone"/></svg>
+          <span>Call now</span>
+        </a>
+      </div>
+    </article>
+
+    <article class="ct-card" aria-labelledby="ct-address-heading">
+      <div class="ct-card-head">
+        <h2 class="ct-card-title" id="ct-address-heading">Mailing address</h2>
+        <span class="ct-icon" aria-hidden="true">
+          <svg><use href="#icon-map-pin"/></svg>
+        </span>
+      </div>
+      <p class="ct-card-desc">
+        Sample office address hydrated directly from <code class="ct-code">global/config.json</code>.
+      </p>
+      <div class="ct-value-box">
+        <address class="ct-address" id="ct-address-text">{{BUSINESS_ADDRESS}}</address>
+      </div>
+      <div class="ct-card-actions">
+        <button type="button" class="bs-btn bs-btn-secondary ct-card-btn" id="ct-copy-address">
+          <svg aria-hidden="true"><use href="#icon-copy"/></svg>
+          <span>Copy address</span>
+        </button>
+      </div>
+    </article>
+  </section>
+
+  <p class="ct-live-status" id="ct-status" role="status" aria-live="polite"></p>
+
+  <aside class="ct-card ct-card-subtle" aria-labelledby="ct-info-heading">
+    <h2 class="ct-section-title" id="ct-info-heading">How this page is built</h2>
+    <ul class="ct-checklist">
+      <li>
+        <span class="ct-check-icon" aria-hidden="true"><svg><use href="#icon-check"/></svg></span>
+        <span><strong>Automatic link hydration:</strong> All links above use <code class="ct-code">&#123;&#123;href:EMAIL_SUPPORT&#125;&#125;</code> and <code class="ct-code">&#123;&#123;href:PHONE_CONTACT&#125;&#125;</code> from <code class="ct-code">global/config.json</code>.</span>
+      </li>
+      <li>
+        <span class="ct-check-icon" aria-hidden="true"><svg><use href="#icon-check"/></svg></span>
+        <span><strong>Scoped CSS &amp; JS:</strong> Styles from <code class="ct-code">pages/contact/contact.css</code> and clipboard logic from <code class="ct-code">contact.js</code> are bundled into <code class="ct-code">output/theme.xml</code> automatically.</span>
+      </li>
+      <li>
+        <span class="ct-check-icon" aria-hidden="true"><svg><use href="#icon-check"/></svg></span>
+        <span><strong>Route-specific SEO:</strong> <code class="ct-code">pages/contact/seo.json</code> emits dedicated title, description, and <code class="ct-code">ContactPage</code> JSON-LD tags for <code class="ct-code">/p/contact.html</code>.</span>
+      </li>
+    </ul>
+  </aside>
+</div>
