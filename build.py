@@ -45,6 +45,7 @@ JS_MARKER = "/* {{APP_JS}} */"
 SVG_MARKER = "<!-- {{SVG_SPRITE}} -->"
 HOME_HTML_MARKER = "<!-- {{HOME_HTML}} -->"
 HOME_HTML_FILE = Path("pages/home/home.html")
+HOME_JS_FILE = Path("pages/home/home.js")
 
 RESERVED_PAGE_DIRS = frozenset({"home"})
 REQUIRED_ROOT_IDS: dict[str, str] = {}
@@ -216,7 +217,7 @@ def build_config_href(key: str, val: str, config: dict[str, str], allow_raw: boo
     if key.startswith("WHATSAPP"):
         digits = re.sub(r"\D", "", val)
         if not digits:
-            return config.get("CONTACT_PATH", "/p/contact.html")
+            raise BuildError(f"Config variable {key!r} must contain at least one digit for a WhatsApp link.")
         return f"https://wa.me/{digits}"
     return val if allow_raw else None
 
@@ -326,6 +327,11 @@ def build_js_bundle(page_dirs: list[Path], available_ids: set[str]) -> str:
     modules: list[tuple[Path, str]] = [
         (GLOBAL_JS_FILE, read_text(ROOT / GLOBAL_JS_FILE).strip("\n")),
     ]
+    home_js_file = ROOT / HOME_JS_FILE
+    if home_js_file.is_file():
+        home_raw = home_js_file.read_text(encoding="utf-8")
+        if home_raw.strip():
+            modules.append((HOME_JS_FILE, home_raw.strip("\n")))
     for page_dir in page_dirs:
         js_file = page_dir / f"{page_dir.name}.js"
         if not js_file.is_file():
