@@ -1,31 +1,18 @@
 # Blogger Build
 
-Build script and SEO generator for maintaining Blogger themes and static pages as separate source files instead of editing one large XML file.
+Zero-dependency Python 3 bundler that compiles modular HTML, CSS, JS, SVG, and SEO configs into a validated Blogger `theme.xml` and standalone page HTML files.
 
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-none-10B981?style=flat-square)
 ![Output](https://img.shields.io/badge/output-XML%20%26%20HTML-FF5722?style=flat-square&logo=blogger&logoColor=white)
 
-## What it does
-
-- Splits a Blogger theme into `template.xml`, `global/` (CSS, JS, SVG sprite, config), `SEO/`, and `pages/`.
-- Bundles CSS into `<style>` blocks, wraps JS in a single IIFE, inlines `icons.svg`, and leaves `template.xml` untouched.
-- Generates `<b:if>` / `<b:elseif>` SEO tags (meta, canonical, Open Graph, Twitter Card, JSON-LD) from `SEO/config.json` and per-page `seo.json` files.
-- Replaces `{{KEY}}` with HTML-escaped config values and `{{href:KEY}}` with `mailto:`, `tel:`, or `https://wa.me/` URLs.
-- Checks template markers, `]]>` inside CDATA blocks, SVG `<use href="#id">` references, duplicate or circular config keys, leftover placeholders, and XML validity before writing anything to `output/`.
-- Uses only the Python 3 standard library.
-
 ## Usage
 
-Requires Python 3.9+.
-
 ```bash
-python3 build.py            # build output/theme.xml and output/<page>.html
-python3 SEO/seo.py --check  # validate SEO configs only
-python3 SEO/seo.py          # print generated <!-- {{SEO_TAGS}} --> block
+python3 build.py
 ```
 
-Sample output:
+Builds and validates `output/theme.xml` and `output/<page>.html` without modifying `template.xml`.
 
 ```text
 Build succeeded:
@@ -33,57 +20,206 @@ Build succeeded:
 [ 1 ]  output/contact.html  |   4.5 KB  [UNCHANGED]
 ```
 
-## Layout
+**Deploy:** Upload `output/theme.xml` in Blogger (**Theme → Edit HTML** / **Restore**), then paste each `output/<page>.html` into its matching Blogger page in HTML view.
+
+## Project Structure
 
 ```text
 .
-├── build.py          # asset bundler, token hydrator, validator
-├── build.md          # full variable, marker, and edge-case reference
-├── template.xml      # base Blogger XML with 7 markers
+├── build.py          # Bundler, token hydrator, XML & icon validator
+├── template.xml      # Base Blogger XML shell (7 placeholder markers)
 ├── global/
-│   ├── config.json   # site variables
-│   ├── global.css    # shared styles
-│   ├── global.js     # shared scripts
-│   └── icons.svg     # <symbol id="..."> sprite
+│   ├── config.json   # Site tokens (merged with SEO/config.json)
+│   ├── global.css    # -> /* {{GLOBAL_CSS}} */
+│   ├── global.js     # -> /* {{APP_JS}} */ (first module in IIFE)
+│   └── icons.svg     # <symbol id="..."> sprite -> <!-- {{SVG_SPRITE}} -->
 ├── SEO/
-│   ├── config.json   # global SEO defaults
-│   └── seo.py        # per-route SEO tag generator
+│   ├── config.json   # Global SEO defaults
+│   └── seo.py        # Generates <!-- {{SEO_TAGS}} --> (imported by build.py)
 ├── pages/
-│   ├── home/         # home.html, home.css, optional seo.json
-│   └── contact/      # standalone page example (.html, .css, .js, seo.json)
-└── output/           # generated files (ignored by git)
+│   ├── home/         # Homepage source files
+│   └── <page>/       # Standalone page folders (e.g. contact/)
+└── output/           # Generated files (git-ignored)
+    ├── theme.xml
+    └── <page>.html
 ```
 
-## Adding a page
+## Creating Pages
 
-Add a directory under `pages/<name>/`. Folders named `home`, starting with `.`, or starting with `__` are skipped.
+### Homepage (`pages/home/`)
 
-```text
-pages/about/
-├── about.html   # written to output/about.html
-├── about.css    # optional, injected into <!-- {{CUSTOM_PAGES_CSS}} -->
-├── about.js     # optional, bundled into /* {{APP_JS}} */
-└── seo.json     # optional, adds a <b:elseif> SEO branch
-```
+| File | Required | Destination |
+| :--- | :--- | :--- |
+| `home.html` | Yes | Injected at `<!-- {{HOME_HTML}} -->` |
+| `home.css` | Yes | Injected at `/* {{HOME_CSS}} */` |
+| `seo.json` | No | `<b:if cond='data:view.isHomepage'>` (falls back to `SEO/config.json` + warning) |
 
-Minimal `pages/about/seo.json`:
+`home.js` is not loaded — put homepage JS in `global/global.js`.
+
+### Standalone Pages (`pages/<page>/`)
+
+Create a folder under `pages/` (folders named `home`, `.*`, or `__*` are skipped). All files are optional; non-empty files are included:
+
+| File | Required | Destination |
+| :--- | :--- | :--- |
+| `<page>.html` | No | Written to `output/<page>.html` |
+| `<page>.css` | No | Wrapped in `<style>` and injected at `<!-- {{CUSTOM_PAGES_CSS}} -->` |
+| `<page>.js` | No | Appended inside the `/* {{APP_JS}} */` IIFE |
+| `seo.json` | No | Adds a `<b:elseif>` SEO branch (missing triggers a warning) |
+
+## Template Markers (`template.xml`)
+
+Each marker must appear **exactly once**:
+
+| Marker | Source |
+| :--- | :--- |
+| `<!-- {{SEO_TAGS}} -->` | Generated by `SEO/seo.py` |
+| `/* {{APP_JS}} */` | `global/global.js` + standalone `<page>.js` files |
+| `/* {{GLOBAL_CSS}} */` | `global/global.css` |
+| `<!-- {{CUSTOM_PAGES_CSS}} -->` | Standalone `<page>.css` `<style>` blocks |
+| `/* {{HOME_CSS}} */` | `pages/home/home.css` |
+| `<!-- {{SVG_SPRITE}} -->` | `global/icons.svg` |
+| `<!-- {{HOME_HTML}} -->` | Hydrated `pages/home/home.html` |
+
+## Token Syntax
+
+| Token | Output |
+| :--- | :--- |
+| `{{KEY}}` | HTML-escaped value from `global/config.json` or `SEO/config.json` |
+| `{{href:EMAIL*}}` | `mailto:<val>` |
+| `{{href:PHONE*}}` | `tel:<digits>` (keeps leading `+`; `#` if no digits) |
+| `{{href:WHATSAPP*}}` | `https://wa.me/<digits>` (falls back to `CONTACT_PATH` if no digits) |
+| `{{href:KEY}}` (other) | Raw stripped value (HTML-escaped) |
+| `{{DYNAMIC_NAME}}` | `WEBSITE_NAME` on `/`, or Blogger `<data:blog.pageName/>` on other routes |
+
+## `global/config.json`
+
+Flat `"KEY": "string"` pairs (merged with `SEO/config.json`; no duplicate or circular keys). Any extra key becomes a `{{KEY}}` / `{{href:KEY}}` token.
 
 ```json
 {
-  "path": "/p/about.html",
-  "title": "About {{SEP}} {{WEBSITE_NAME}}",
-  "description": "About page description."
+  "WEBSITE_NAME": "Site Name",
+  "COMPANY_NAME": "Company Name",
+  "CONTACT_PATH": "/p/contact.html",
+  "HOMEPAGE_LOGO_URL": "",
+  "EMAIL_SUPPORT": "hello@example.com",
+  "PHONE_CONTACT": "+1 555 010 0200",
+  "WHATSAPP_NUMBER": "+15550100200",
+  "BUSINESS_ADDRESS": "123 Example Street, City, Country",
+  "WORKING_HOURS": "Mon–Fri: 9:00 AM – 5:00 PM UTC"
 }
 ```
 
-Run `python3 build.py` after making changes.
+| Variable | Required | Notes |
+| :--- | :--- | :--- |
+| `WEBSITE_NAME` | Yes | Used in SEO `og:site_name`, titles, and drawer copyright |
+| `COMPANY_NAME` | Yes* | Used in `template.xml` footer |
+| `CONTACT_PATH` | Yes* | Contact link in `template.xml` and `WHATSAPP*` fallback |
+| `HOMEPAGE_LOGO_URL` | No | Validated as HTTP/HTTPS; empty or invalid resets to `""` |
+| `EMAIL_SUPPORT` | Custom* | Used by `pages/contact/contact.html` (`mailto:`) |
+| `PHONE_CONTACT` | Custom* | Used by `pages/contact/contact.html` (`tel:`) |
+| `WHATSAPP_NUMBER` | Custom | Optional (`https://wa.me/...`) |
+| `BUSINESS_ADDRESS` | Custom* | Used by `pages/contact/contact.html` |
+| `WORKING_HOURS` | Custom* | Used by `pages/contact/contact.html` |
 
-## Deploying to Blogger
+*\*Required as long as referenced in `template.xml` or a page's HTML.*
 
-1. Run `python3 build.py`.
-2. In Blogger, go to **Theme → Edit HTML** (or **Restore**) and upload `output/theme.xml`.
-3. Create or open each standalone page in HTML view and paste the matching file from `output/` (e.g. `output/contact.html`).
+## `SEO/config.json`
 
-## Reference
+```json
+{
+  "SEP": "|",
+  "TAGLINE": "Short Site Tagline",
+  "HOMEPAGE_TITLE": "{{WEBSITE_NAME}} {{SEP}} {{TAGLINE}}",
+  "DEFAULT_TITLE": "{{DYNAMIC_NAME}} {{SEP}} {{WEBSITE_NAME}}",
+  "DEFAULT_DESCRIPTION": "Default meta description.",
+  "DEFAULT_ROBOTS": "index, follow, max-image-preview:large",
+  "OG_TYPE": "website",
+  "OG_LOCALE": "en_US",
+  "OG_IMAGE_URL": "",
+  "OG_IMAGE_ALT": "",
+  "OG_IMAGE_WIDTH": "",
+  "OG_IMAGE_HEIGHT": "",
+  "TWITTER_CARD": "summary_large_image"
+}
+```
 
-See [build.md](./build.md) for every config key, marker, token rule, fallback default, and validation edge case.
+| Variable | Required | Fallback if omitted | Notes |
+| :--- | :--- | :--- | :--- |
+| `SEP` | No | `"\|"` | Title separator |
+| `TAGLINE` | Only if referenced | `""` | Errors if `{{TAGLINE}}` is used while empty |
+| `HOMEPAGE_TITLE` | Yes | — | Must be non-empty |
+| `DEFAULT_TITLE` | Yes | — | Must be non-empty |
+| `DEFAULT_DESCRIPTION` | Yes | — | Must be non-empty |
+| `DEFAULT_ROBOTS` | No | `"index, follow"` | `meta[name='robots']` |
+| `OG_TYPE` | No | `"website"` | `og:type` |
+| `OG_LOCALE` | No | `"en_US"` | `og:locale` |
+| `OG_IMAGE_URL` | No | `""` | Optional; omitted when empty |
+| `OG_IMAGE_ALT` | No | `""` | Optional; omitted when empty |
+| `OG_IMAGE_WIDTH` | No | `"1200"` | Set `""` to omit (omitting key uses `"1200"`) |
+| `OG_IMAGE_HEIGHT` | No | `"630"` | Set `""` to omit (omitting key uses `"630"`) |
+| `TWITTER_CARD` | No | `"summary_large_image"` | `twitter:card` |
+
+## `pages/<page>/seo.json`
+
+Values must be strings or `0`. Unknown keys fail the build.
+
+- Omit or `""` → inherits default (omits tag if default is empty)
+- `0` or `"0"` → disables/omits that tag
+- `canonical_url` / `og_url` starting with `data:` render `expr:href` / `expr:content`
+
+```json
+{
+  "path": "/p/example.html",
+  "title": "{{DYNAMIC_NAME}} {{SEP}} {{WEBSITE_NAME}}",
+  "description": "",
+  "robots": "index, follow, max-image-preview:large",
+  "canonical_url": "data:view.url.canonical",
+  "og_type": "website",
+  "og_locale": "en_US",
+  "og_site_name": "{{WEBSITE_NAME}}",
+  "og_url": "data:view.url.canonical",
+  "image_url": "",
+  "og_image_width": "",
+  "og_image_height": "",
+  "image_alt": "",
+  "twitter_card": "summary_large_image",
+  "schema_enabled": "1",
+  "schema_context": "https://schema.org",
+  "schema_type": "WebPage",
+  "schema_url": "<data:view.url.canonical.jsonEscaped/>"
+}
+```
+
+| Variable | Required | Default (home / page) | Output |
+| :--- | :--- | :--- | :--- |
+| `path` | Yes | — | Unique URL path starting with `/` (`"/"` = homepage branch) |
+| `title` | No | `HOMEPAGE_TITLE` / `DEFAULT_TITLE` | `<title>`, `og:title`, `twitter:title`, JSON-LD `name` |
+| `description` | No | `DEFAULT_DESCRIPTION` | `description`, `og:description`, `twitter:description`, JSON-LD `description` |
+| `robots` | No | `DEFAULT_ROBOTS` | `meta[name='robots']` |
+| `canonical_url` | No | `"data:view.url.canonical"` | `<link rel='canonical'>` |
+| `og_type` | No | `OG_TYPE` | `og:type` |
+| `og_locale` | No | `OG_LOCALE` | `og:locale` |
+| `og_site_name` | No | `WEBSITE_NAME` | `og:site_name` |
+| `og_url` | No | `"data:view.url.canonical"` | `og:url` |
+| `image_url` | No | `OG_IMAGE_URL` | `og:image`, `twitter:image` |
+| `og_image_width` | No | `OG_IMAGE_WIDTH` | `og:image:width` |
+| `og_image_height` | No | `OG_IMAGE_HEIGHT` | `og:image:height` |
+| `image_alt` | No | `OG_IMAGE_ALT` | `og:image:alt`, `twitter:image:alt` |
+| `twitter_card` | No | `TWITTER_CARD` | `twitter:card` |
+| `schema_enabled` | No | `"1"` | Set `0`/`"0"` to omit JSON-LD block |
+| `schema_context` | No | `"https://schema.org"` | JSON-LD `@context` |
+| `schema_type` | No | `"WebSite"` / `"WebPage"` | JSON-LD `@type` |
+| `schema_url` | No | homepage / page canonical `.jsonEscaped` | JSON-LD `url` |
+
+Also generated automatically: `404`, archive, search (`noindex, follow`), and fallback `<b:else/>` (no JSON-LD).
+
+## Rules & Gotchas
+
+- No `]]>` inside CSS or JS files (breaks XML CDATA blocks).
+- All `<use href="#id"/>` in JS and page HTML must exist in `global/icons.svg` (note: `template.xml` itself is not checked).
+- Optional missing/empty keys allowed by `build.py`: `OG_IMAGE_URL`, `OG_IMAGE_ALT`, `HOMEPAGE_LOGO_URL`.
+- Any unresolved `{{...}}` fails the build; escape literal braces in HTML as `&#123;&#123;...&#125;&#125;`.
+- Use explicit XML boolean attributes (e.g. `hidden="hidden"`, not `hidden`).
+- Removing a folder from `pages/` does not delete its old file in `output/` — clean `output/` manually.
+- `REQUIRED_ROOT_IDS` in `build.py` (`{}` by default) can require a specific `id="..."` in a page's HTML.
