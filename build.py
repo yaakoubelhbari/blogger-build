@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build script for Blogger theme and pages.
 
-Combines template.xml, global/ CSS/JS/SVG/config, and pages/ HTML/CSS/JS
-into deploy-ready Blogger artifacts under output/ without modifying template.xml.
+Combines template.xml, routes.py, seo.py, global/ assets, and route-scoped
+pages/ HTML/CSS/tags/JS into validated Blogger artifacts under output/ without
+modifying template.xml.
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ import sys
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
-from SEO.seo import RESERVED_DYNAMIC_TOKENS, SeoError, build_seo_tags
+from routes import Route, RouteError, discover_routes, render_conditional
+from seo import RESERVED_DYNAMIC_TOKENS, SeoError, build_seo_by_route
 
 
 ROOT = Path(__file__).resolve().parent
@@ -26,26 +28,28 @@ PAGES_DIR = ROOT / "pages"
 TEMPLATE_FILE = ROOT / "template.xml"
 ICONS_FILE = GLOBAL_DIR / "icons.svg"
 CONFIG_FILE = GLOBAL_DIR / "config.json"
-SEO_CONFIG_FILE = ROOT / "SEO" / "config.json"
+SEO_CONFIG_FILE = GLOBAL_DIR / "seo.json"
 CONFIG_FILES = (CONFIG_FILE, SEO_CONFIG_FILE)
 OUTPUT_DIR = ROOT / "output"
 FINAL_XML = OUTPUT_DIR / "theme.xml"
 
-CORE_CSS_SECTIONS = (
-    ("/* {{GLOBAL_CSS}} */", Path("global/global.css")),
-    ("/* {{HOME_CSS}} */", Path("pages/home/home.css")),
-)
+GLOBAL_CSS_FILE = Path("global/global.css")
+GLOBAL_TAGS_FILE = Path("global/tags.html")
+GLOBAL_HEAD_JS_FILE = Path("global/head.js")
+GLOBAL_BODY_JS_FILE = Path("global/body.js")
+LEGACY_GLOBAL_JS_FILE = Path("global/global.js")
+HOME_HTML_FILE = Path("pages/home/home.html")
 
-GLOBAL_JS_FILE = Path("global/global.js")
 OPTIONAL_CONFIG_KEYS = frozenset({"OG_IMAGE_URL", "OG_IMAGE_ALT", "HOMEPAGE_LOGO_URL"})
 
-SEO_MARKER = "<!-- {{SEO_TAGS}} -->"
-CUSTOM_PAGES_CSS_MARKER = "<!-- {{CUSTOM_PAGES_CSS}} -->"
-JS_MARKER = "/* {{APP_JS}} */"
+GLOBAL_TAGS_MARKER = "<!-- {{GLOBAL_TAGS}} -->"
+GLOBAL_HEAD_JS_MARKER = "<!-- {{GLOBAL_HEAD_JS}} -->"
+GLOBAL_CSS_MARKER = "/* {{GLOBAL_CSS}} */"
+ROUTE_HEAD_MARKER = "<!-- {{ROUTE_HEAD}} -->"
 SVG_MARKER = "<!-- {{SVG_SPRITE}} -->"
 HOME_HTML_MARKER = "<!-- {{HOME_HTML}} -->"
-HOME_HTML_FILE = Path("pages/home/home.html")
-HOME_JS_FILE = Path("pages/home/home.js")
+GLOBAL_BODY_JS_MARKER = "<!-- {{GLOBAL_BODY_JS}} -->"
+ROUTE_BODY_JS_MARKER = "<!-- {{ROUTE_BODY_JS}} -->"
 
 RESERVED_PAGE_DIRS = frozenset({"home"})
 REQUIRED_ROOT_IDS: dict[str, str] = {}
@@ -173,7 +177,7 @@ def load_global_config(config_paths: tuple[Path, ...]) -> dict[str, str]:
         sources["SEP"] = "default"
     for key in ("DEFAULT_TITLE", "DEFAULT_DESCRIPTION", "HOMEPAGE_TITLE"):
         if not config.get(key, "").strip():
-            source = sources.get(key, "SEO/config.json")
+            source = sources.get(key, "global/seo.json")
             raise BuildError(f"{source}: {key} must not be missing or empty.")
 
     ref_pattern = re.compile(r"\{\{([A-Za-z0-9_]+)\}\}")
@@ -284,8 +288,22 @@ def discover_standalone_pages() -> list[Path]:
     return pages
 
 
-def format_page_label(folder_name: str) -> str:
-    return folder_name.replace("-", " ").replace("_", " ").title()
+def reject_legacy_js(page_dirs: list[Path]) -> None:
+    """Fail immediately if deprecated global.js or <name>.js files exist."""
+    legacy_paths: list[tuple[Path, str]] = [
+        (ROOT / LEGACY_GLOBAL_JS_FILE, "global"),
+    ]
+    home_legacy = PAGES_DIR / "home" / "home.js"
+    legacy_paths.append((home_legacy, "pages/home"))
+    for page_dir in page_dirs:
+        legacy_paths.append((page_dir / f"{page_dir.name}.js", f"pages/{page_dir.name}"))
+
+    for path, target_dir in legacy_paths:
+        if path.is_file():
+            rel_posix = path.relative_to(ROOT).as_posix()
+            raise BuildError(
+                f"{rel_posix} is no longer supported; move it to {target_dir}/head.js or {target_dir}/body.js."
+            )
 
 
 def build_css_block(rel_path: Path) -> str:
@@ -294,62 +312,85 @@ def build_css_block(rel_path: Path) -> str:
     return content
 
 
-def build_custom_pages_css(page_dirs: list[Path]) -> str:
-    """Build <style> blocks for standalone pages that have a non-empty <page>.css."""
-    blocks: list[str] = []
-    for page_dir in page_dirs:
-        css_file = page_dir / f"{page_dir.name}.css"
-        if not css_file.is_file():
-            continue
-        raw = css_file.read_text(encoding="utf-8")
-        if not raw.strip():
-            continue
-        rel_path = css_file.relative_to(ROOT).as_posix()
-        validate_cdata_safe(raw, rel_path)
-        label = format_page_label(page_dir.name)
-        css_body = raw.strip("\n")
-        blocks.append(
-            "\n".join(
-                [
-                    f"<!-- {label} Styles -->",
-                    "<style type='text/css'>",
-                    "/*<![CDATA[*/",
-                    css_body,
-                    "/*]]>*/",
-                    "</style>",
-                ]
-            )
-        )
-    return "\n\n".join(blocks)
+def validate_xml_fragment(xml_fragment: str, label: str) -> None:
+    """Validate an XML fragment using the same namespaces as template.xml."""
+    wrapped = (
+        "<head xmlns='http://www.w3.org/1999/xhtml' "
+        "xmlns:b='http://www.google.com/2005/gml/b' "
+        "xmlns:data='http://www.google.com/2005/gml/data' "
+        "xmlns:expr='http://www.google.com/2005/gml/expr'>"
+        f"{xml_fragment}</head>"
+    )
+    try:
+        ET.fromstring(wrapped)
+    except ET.ParseError as exc:
+        raise BuildError(f"{label} is not valid XML: {exc}") from exc
 
 
-def build_js_bundle(page_dirs: list[Path], available_ids: set[str]) -> str:
-    modules: list[tuple[Path, str]] = [
-        (GLOBAL_JS_FILE, read_text(ROOT / GLOBAL_JS_FILE).strip("\n")),
-    ]
-    home_js_file = ROOT / HOME_JS_FILE
-    if home_js_file.is_file():
-        home_raw = home_js_file.read_text(encoding="utf-8")
-        if home_raw.strip():
-            modules.append((HOME_JS_FILE, home_raw.strip("\n")))
-    for page_dir in page_dirs:
-        js_file = page_dir / f"{page_dir.name}.js"
-        if not js_file.is_file():
-            continue
-        raw = js_file.read_text(encoding="utf-8")
-        if not raw.strip():
-            continue
-        modules.append((js_file.relative_to(ROOT), raw.strip("\n")))
+def build_tags_block(rel_path: Path, config: dict[str, str], available_ids: set[str]) -> str:
+    """Load, hydrate, and XML-validate an optional tags.html file."""
+    path = ROOT / rel_path
+    if not path.is_file():
+        return ""
+    raw = path.read_text(encoding="utf-8")
+    if not raw.strip():
+        return ""
+    rel_posix = rel_path.as_posix()
+    validate_icon_refs(raw, rel_posix, available_ids)
+    hydrated = hydrate_config_tokens(raw, rel_posix, config)
+    validate_xml_fragment(hydrated, rel_posix)
+    return f"<!-- {rel_posix} -->\n{hydrated.strip(chr(10))}"
 
-    parts: list[str] = ["(function () {", "  'use strict';"]
-    for rel_path, raw in modules:
-        rel_posix = rel_path.as_posix()
-        validate_cdata_safe(raw, rel_posix)
-        validate_icon_refs(raw, rel_posix, available_ids)
-        parts.append("")
-        parts.append(indent_lines(raw, "  "))
-    parts.append("})();")
-    return "\n".join(parts)
+
+def build_style_block(rel_path: Path) -> str:
+    """Wrap an optional CSS file in a CDATA-safe <style> block."""
+    path = ROOT / rel_path
+    if not path.is_file():
+        return ""
+    raw = path.read_text(encoding="utf-8")
+    if not raw.strip():
+        return ""
+    rel_posix = rel_path.as_posix()
+    validate_cdata_safe(raw, rel_posix)
+    css_body = raw.strip("\n")
+    return "\n".join(
+        [
+            f"<!-- {rel_posix} -->",
+            "<style type='text/css'>",
+            "/*<![CDATA[*/",
+            css_body,
+            "/*]]>*/",
+            "</style>",
+        ]
+    )
+
+
+def build_script_block(rel_path: Path, available_ids: set[str]) -> str:
+    """Wrap an optional standalone JS file in a CDATA-safe <script> block."""
+    path = ROOT / rel_path
+    if not path.is_file():
+        return ""
+    raw = path.read_text(encoding="utf-8")
+    if not raw.strip():
+        return ""
+    rel_posix = rel_path.as_posix()
+    validate_cdata_safe(raw, rel_posix)
+    validate_icon_refs(raw, rel_posix, available_ids)
+    js_body = raw.strip("\n")
+    return "\n".join(
+        [
+            f"<!-- {rel_posix} -->",
+            "<script type='text/javascript'>",
+            "//<![CDATA[",
+            js_body,
+            "//]]>",
+            "</script>",
+        ]
+    )
+
+
+def join_blocks(*blocks: str) -> str:
+    return "\n\n".join(block for block in blocks if block.strip())
 
 
 def validate_final_xml(xml_text: str) -> None:
@@ -426,9 +467,11 @@ def format_success_rows(results: list[ArtifactResult], color_enabled: bool) -> l
 def format_warning_rows(warnings: list[str], color_enabled: bool) -> list[str]:
     parsed: list[tuple[str, str]] = []
     for warning in warnings:
-        match = re.match(r"(pages/[^ ]+) has no seo\.json", warning)
+        match = re.match(r"(pages/[^ ]+) has no (route|seo)\.json", warning)
         if match:
-            parsed.append((match.group(1).rstrip("/") + "/", "This page has no seo.json"))
+            parsed.append(
+                (match.group(1).rstrip("/") + "/", f"This page has no {match.group(2)}.json")
+            )
         else:
             parsed.append(("build", warning))
 
@@ -444,7 +487,7 @@ def format_warning_rows(warnings: list[str], color_enabled: bool) -> list[str]:
 def format_failure_row(error: Exception, color_enabled: bool) -> str:
     message = str(error)
     match = re.search(
-        r"(?:SEO|global|pages|output)/[^\s:]+|template\.xml|theme\.xml",
+        r"(?:global|pages|output)/[^\s:]+|routes\.py|seo\.py|template\.xml|theme\.xml",
         message,
     )
     if match:
@@ -478,19 +521,44 @@ def prepare_build() -> tuple[list[BuildArtifact], list[str]]:
     icons_svg = read_text(ICONS_FILE)
     available_icons = extract_svg_symbol_ids(icons_svg)
     page_dirs = discover_standalone_pages()
+    reject_legacy_js(page_dirs)
     global_config = load_global_config(CONFIG_FILES)
+
+    warnings: list[str] = []
+    routes = discover_routes(PAGES_DIR, warnings=warnings)
+    seo_by_route = build_seo_by_route(routes, global_config, warnings=warnings)
 
     rendered = template
 
-    for marker, css_path in CORE_CSS_SECTIONS:
-        css_block = build_css_block(css_path)
-        rendered = inject_marker(rendered, marker, css_block, css_path.as_posix())
+    global_tags = build_tags_block(GLOBAL_TAGS_FILE, global_config, available_icons)
+    rendered = inject_marker(rendered, GLOBAL_TAGS_MARKER, global_tags, GLOBAL_TAGS_FILE.as_posix())
 
-    custom_pages_css = build_custom_pages_css(page_dirs)
-    rendered = inject_marker(rendered, CUSTOM_PAGES_CSS_MARKER, custom_pages_css, "standalone pages CSS")
+    global_head_js = build_script_block(GLOBAL_HEAD_JS_FILE, available_icons)
+    rendered = inject_marker(
+        rendered, GLOBAL_HEAD_JS_MARKER, global_head_js, GLOBAL_HEAD_JS_FILE.as_posix()
+    )
 
-    js_bundle = build_js_bundle(page_dirs, available_icons)
-    rendered = inject_marker(rendered, JS_MARKER, js_bundle, "bundled JS")
+    global_css = build_css_block(GLOBAL_CSS_FILE)
+    rendered = inject_marker(rendered, GLOBAL_CSS_MARKER, global_css, GLOBAL_CSS_FILE.as_posix())
+
+    head_branches: list[tuple[Route, str]] = []
+    body_branches: list[tuple[Route, str]] = []
+    for route in routes:
+        head_parts = [seo_by_route.get(route.name, "")]
+        if route.page_dir is not None:
+            route_rel = route.page_dir.relative_to(ROOT)
+            head_parts.append(
+                build_tags_block(route_rel / "tags.html", global_config, available_icons)
+            )
+            head_parts.append(build_script_block(route_rel / "head.js", available_icons))
+            head_parts.append(build_style_block(route_rel / f"{route.name}.css"))
+            body_branches.append(
+                (route, build_script_block(route_rel / "body.js", available_icons))
+            )
+        head_branches.append((route, join_blocks(*head_parts)))
+
+    route_head = render_conditional(head_branches)
+    rendered = inject_marker(rendered, ROUTE_HEAD_MARKER, route_head, "route-scoped head")
 
     rendered = inject_marker(rendered, SVG_MARKER, icons_svg, ICONS_FILE.relative_to(ROOT).as_posix())
 
@@ -498,9 +566,17 @@ def prepare_build() -> tuple[list[BuildArtifact], list[str]]:
     validate_icon_refs(home_html, HOME_HTML_FILE.as_posix(), available_icons)
     home_html = hydrate_config_tokens(home_html, HOME_HTML_FILE.as_posix(), global_config)
     rendered = inject_marker(rendered, HOME_HTML_MARKER, home_html.strip(), HOME_HTML_FILE.as_posix())
-    warnings: list[str] = []
-    seo_tags = build_seo_tags(PAGES_DIR, global_config, warnings=warnings)
-    rendered = inject_marker(rendered, SEO_MARKER, seo_tags, "SEO tags")
+
+    global_body_js = build_script_block(GLOBAL_BODY_JS_FILE, available_icons)
+    rendered = inject_marker(
+        rendered, GLOBAL_BODY_JS_MARKER, global_body_js, GLOBAL_BODY_JS_FILE.as_posix()
+    )
+
+    route_body_js = render_conditional(body_branches)
+    rendered = inject_marker(
+        rendered, ROUTE_BODY_JS_MARKER, route_body_js, "route-scoped body JS"
+    )
+
     rendered = hydrate_config_tokens(rendered, TEMPLATE_FILE.name, global_config)
 
     validate_final_xml(rendered)
@@ -543,7 +619,7 @@ def run_build() -> None:
 def main() -> int:
     try:
         run_build()
-    except (BuildError, SeoError) as exc:
+    except (BuildError, SeoError, RouteError) as exc:
         color_enabled = terminal_color_enabled(sys.stderr)
         emit_report(
             ["Build failed:", format_failure_row(exc, color_enabled)],

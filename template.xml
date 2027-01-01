@@ -7,11 +7,11 @@
     <meta content='width=device-width, initial-scale=1' name='viewport'/>
     <meta content='#ffffff' name='theme-color'/>
 
-    <!-- {{SEO_TAGS}} -->
-
     <b:if cond='data:blog.homepageUrl'>
         <link expr:href='path(data:blog.homepageUrl.canonical, &quot;favicon.ico&quot;)' rel='icon' type='image/x-icon'/>
     </b:if>
+
+    <!-- {{GLOBAL_TAGS}} -->
 
     <b:skin><![CDATA[]]></b:skin>
 
@@ -34,12 +34,7 @@
     /*]]>*/
     </style>
 
-    <!-- javascript -->
-    <script type='text/javascript'>
-    //<![CDATA[
-    /* {{APP_JS}} */
-    //]]>
-    </script>
+    <!-- {{GLOBAL_HEAD_JS}} -->
 
     <!-- global -->
     <style type='text/css'>
@@ -48,14 +43,7 @@
     /*]]>*/
     </style>
 
-    <!-- {{CUSTOM_PAGES_CSS}} -->
-
-    <!-- homepage -->
-    <style type='text/css'>
-    /*<![CDATA[*/
-    /* {{HOME_CSS}} */
-    /*]]>*/
-    </style>
+    <!-- {{ROUTE_HEAD}} -->
 &lt;/head&gt;
 &lt;!--&lt;head&gt;
 
@@ -209,5 +197,7 @@
         </div>
       </div>
     </footer>
+    <!-- {{GLOBAL_BODY_JS}} -->
+    <!-- {{ROUTE_BODY_JS}} -->
 <!--</body>--></body>
 </html>

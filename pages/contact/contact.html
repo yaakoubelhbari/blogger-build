@@ -61,18 +61,10 @@
         Sample office address hydrated directly from <code class="ct-code">global/config.json</code>.
       </p>
       <div class="ct-value-box">
-        <address class="ct-address" id="ct-address-text">{{BUSINESS_ADDRESS}}</address>
-      </div>
-      <div class="ct-card-actions">
-        <button type="button" class="bs-btn bs-btn-secondary ct-card-btn" id="ct-copy-address">
-          <svg aria-hidden="true"><use href="#icon-copy"/></svg>
-          <span>Copy address</span>
-        </button>
+        <address class="ct-address">{{BUSINESS_ADDRESS}}</address>
       </div>
     </article>
   </section>
-
-  <p class="ct-live-status" id="ct-status" role="status" aria-live="polite"></p>
 
   <aside class="ct-card ct-card-subtle" aria-labelledby="ct-info-heading">
     <h2 class="ct-section-title" id="ct-info-heading">How this page is built</h2>
@@ -83,11 +75,11 @@
       </li>
       <li>
         <span class="ct-check-icon" aria-hidden="true"><svg><use href="#icon-check"/></svg></span>
-        <span><strong>Scoped CSS &amp; JS:</strong> Styles from <code class="ct-code">pages/contact/contact.css</code> and clipboard logic from <code class="ct-code">contact.js</code> are bundled into <code class="ct-code">output/theme.xml</code> automatically.</span>
+        <span><strong>Scoped assets:</strong> Styles from <code class="ct-code">pages/contact/contact.css</code> and optional <code class="ct-code">tags.html</code>, <code class="ct-code">head.js</code>, and <code class="ct-code">body.js</code> are bundled into <code class="ct-code">output/theme.xml</code> inside the contact route&#39;s <code class="ct-code">&lt;b:if&gt;/&lt;b:elseif&gt;</code> blocks.</span>
       </li>
       <li>
         <span class="ct-check-icon" aria-hidden="true"><svg><use href="#icon-check"/></svg></span>
-        <span><strong>Route-specific SEO:</strong> <code class="ct-code">pages/contact/seo.json</code> emits dedicated title, description, and <code class="ct-code">ContactPage</code> JSON-LD tags for <code class="ct-code">/p/contact.html</code>.</span>
+        <span><strong>Route-specific SEO:</strong> <code class="ct-code">pages/contact/route.json</code> targets <code class="ct-code">/p/contact.html</code> while <code class="ct-code">seo.json</code> provides its title, description, and <code class="ct-code">ContactPage</code> JSON-LD tags.</span>
       </li>
     </ul>
   </aside>

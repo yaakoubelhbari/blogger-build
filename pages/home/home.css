@@ -304,9 +304,8 @@
 .bb-cmd-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px 10px 16px;
+  justify-content: flex-start;
+  padding: 12px 16px;
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(148, 163, 184, 0.25);
@@ -320,39 +319,6 @@
   font-size: 13.5px;
   color: #f8fafc;
   overflow-wrap: anywhere;
-}
-
-.bb-cmd-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f8fafc;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
-}
-
-.bb-cmd-copy:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: var(--ink-muted);
-}
-
-.bb-cmd-copy:focus-visible {
-  outline: 2px solid var(--ink-eyebrow);
-  outline-offset: 2px;
-}
-
-.bb-cmd-copy svg {
-  width: 14px;
-  height: 14px;
 }
 
 .lp-cta-actions {
@@ -487,7 +453,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lp-benefit-card,
-  .bb-cmd-copy,
   .bs-btn {
     transition: none;
   }

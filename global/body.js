@@ -1,37 +1,6 @@
-function onReady(fn) {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', fn, { once: true });
-  } else {
-    fn();
-  }
-}
+(function () {
+  'use strict';
 
-function copyTextToClipboard(text) {
-  var value = String(text || '');
-  if (!value) return Promise.reject(new Error('Nothing to copy.'));
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    return navigator.clipboard.writeText(value);
-  }
-  return new Promise(function (resolve, reject) {
-    try {
-      var ta = document.createElement('textarea');
-      ta.value = value;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      var ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      if (ok) resolve();
-      else reject(new Error('Copy command failed.'));
-    } catch (err) {
-      reject(err);
-    }
-  });
-}
-
-onReady(function () {
   var menuBtn = document.getElementById('site-menu-btn');
   var drawer = document.getElementById('site-nav-drawer');
   var backdrop = document.getElementById('site-nav-backdrop');
@@ -96,4 +65,4 @@ onReady(function () {
       setDrawerOpen(false, false);
     });
   }
-});
+})();

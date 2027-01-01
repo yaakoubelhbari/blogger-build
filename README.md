@@ -9,15 +9,17 @@ Zero-dependency Python 3 bundler that compiles modular HTML, CSS, JS, SVG, and S
 ## Usage
 
 ```bash
-python3 build.py
+python3 build.py          # Build and validate output/theme.xml and output/<page>.html
+python3 seo.py --check    # Validate routes and SEO configs only
+python3 seo.py            # Print generated <head> SEO conditional XML
 ```
 
 Builds and validates `output/theme.xml` and `output/<page>.html` without modifying `template.xml`.
 
 ```text
 Build succeeded:
-[ * ]  output/theme.xml     |  70.3 KB  [UPDATED]
-[ 1 ]  output/contact.html  |   4.5 KB  [UNCHANGED]
+[ * ]  output/theme.xml     |  66.7 KB  [UPDATED]
+[ 1 ]  output/contact.html  |   4.3 KB  [UNCHANGED]
 ```
 
 **Deploy:** Upload `output/theme.xml` in Blogger (**Theme → Edit HTML** / **Restore**), then paste each `output/<page>.html` into its matching Blogger page in HTML view.
@@ -27,22 +29,57 @@ Build succeeded:
 ```text
 .
 ├── build.py          # Bundler, token hydrator, XML & icon validator
-├── template.xml      # Base Blogger XML shell (7 placeholder markers)
+├── routes.py         # Route registry & <b:if>/<b:elseif>/<b:else/> renderer
+├── seo.py            # Per-route SEO tag provider (uses routes.py for CLI)
+├── template.xml      # Base Blogger XML shell (8 placeholder markers)
 ├── global/
-│   ├── config.json   # Site tokens (merged with SEO/config.json)
-│   ├── global.css    # -> /* {{GLOBAL_CSS}} */
-│   ├── global.js     # -> /* {{APP_JS}} */ (first module in IIFE)
-│   └── icons.svg     # <symbol id="..."> sprite -> <!-- {{SVG_SPRITE}} -->
-├── SEO/
-│   ├── config.json   # Global SEO defaults
-│   └── seo.py        # Generates <!-- {{SEO_TAGS}} --> (imported by build.py)
+│   ├── config.json   # Site tokens (merged with global/seo.json)
+│   ├── seo.json      # Global SEO defaults
+│   ├── icons.svg     # <symbol id="..."> sprite -> <!-- {{SVG_SPRITE}} -->
+│   ├── global.css    # CSS for all pages -> /* {{GLOBAL_CSS}} */
+│   ├── tags.html     # [opt] <link>, <meta>, external <script> -> <!-- {{GLOBAL_TAGS}} -->
+│   ├── head.js       # [opt] Inline pre-DOM JS -> <!-- {{GLOBAL_HEAD_JS}} -->
+│   └── body.js       # [opt] Inline post-DOM JS -> <!-- {{GLOBAL_BODY_JS}} -->
 ├── pages/
-│   ├── home/         # Homepage source files
-│   └── <page>/       # Standalone page folders (e.g. contact/)
+│   ├── home/         # Homepage (route.json required: {"path": "/"})
+│   │   ├── route.json
+│   │   ├── seo.json
+│   │   ├── home.html
+│   │   ├── home.css
+│   │   ├── tags.html
+│   │   ├── head.js
+│   │   └── body.js
+│   └── <page>/       # Standalone pages (e.g. contact/)
+│       ├── route.json
+│       ├── seo.json
+│       ├── <page>.html
+│       ├── <page>.css
+│       ├── tags.html
+│       ├── head.js
+│       └── body.js
 └── output/           # Generated files (git-ignored)
     ├── theme.xml
     └── <page>.html
 ```
+
+## How Route Scoping Works
+
+Everything is split into **global** assets (always loaded from `global/`) and **route-scoped** assets (loaded only on matching URLs from `pages/<page>/`).
+
+`routes.py` is the single source of truth shared by `build.py` and `seo.py`. It reads each folder's `route.json` plus built-in Blogger views (`error`, `archive`, `search`, `default`) and renders two `<b:if>` / `<b:elseif>` blocks:
+
+- **Inside `<head>`** (order on every page):
+  1. Baseline meta tags and favicon (`template.xml`)
+  2. `global/tags.html` (fonts, preconnects, verification meta, external scripts)
+  3. `<b:skin>` and Blogger resets
+  4. `global/head.js` (pre-DOM JS; runs before CSS to prevent FOUC)
+  5. `global/global.css`
+  6. **One `<b:if>` / `<b:elseif>` / `<b:else/>` block (`ROUTE_HEAD`)** containing, for the active route: `SEO` → `tags.html` → `head.js` → `<page>.css` (page CSS overrides `global.css` and stylesheets in `tags.html`)
+- **At the end of `<body>`** (right before `</body>`, after `<header>`, `<main>`, and `<footer>`):
+  1. `global/body.js`
+  2. **One `<b:if>` / `<b:elseif>` block (`ROUTE_BODY_JS`)** containing the active route's `body.js` (omitted entirely if no page has a non-empty `body.js`)
+
+Blogger evaluates `<b:if>` on the server, so visitors on `/` never download another page's CSS, tags, or JS. Empty or missing optional files emit nothing — no blank `<script>` or `<style>` tags.
 
 ## Creating Pages
 
@@ -50,21 +87,29 @@ Build succeeded:
 
 | File | Required | Destination |
 | :--- | :--- | :--- |
+| `route.json` | Yes | Must be `{"path": "/"}` (`data:view.isHomepage`) |
 | `home.html` | Yes | Injected at `<!-- {{HOME_HTML}} -->` |
-| `home.css` | Yes | Injected at `/* {{HOME_CSS}} */` |
-| `home.js` | No | Appended inside the `/* {{APP_JS}} */` IIFE |
-| `seo.json` | No | `<b:if cond='data:view.isHomepage'>` (falls back to `SEO/config.json` + warning) |
+| `home.css` | No | Scoped inside homepage `<b:if>` in `<!-- {{ROUTE_HEAD}} -->` |
+| `tags.html` | No | Scoped inside homepage `<b:if>` in `<!-- {{ROUTE_HEAD}} -->` |
+| `head.js` | No | Scoped inside homepage `<b:if>` in `<!-- {{ROUTE_HEAD}} -->` |
+| `body.js` | No | Scoped inside homepage `<b:if>` in `<!-- {{ROUTE_BODY_JS}} -->` |
+| `seo.json` | No | Homepage SEO overrides (falls back to `global/seo.json` + warning) |
 
 ### Standalone Pages (`pages/<page>/`)
 
-Create a folder under `pages/`. All files are optional; non-empty files are included:
+Create a folder under `pages/`. `route.json` is required whenever the folder contains any file besides `<page>.html` (`seo.json`, `<page>.css`, `tags.html`, `head.js`, or `body.js`). An HTML-only folder emits a warning and still outputs `output/<page>.html`.
 
 | File | Required | Destination |
 | :--- | :--- | :--- |
+| `route.json` | Yes* | `{"path": "/p/<slug>.html"}` — generates the shared `<b:elseif>` condition |
 | `<page>.html` | No | Written to `output/<page>.html` |
-| `<page>.css` | No | Wrapped in `<style>` and injected at `<!-- {{CUSTOM_PAGES_CSS}} -->` |
-| `<page>.js` | No | Appended inside the `/* {{APP_JS}} */` IIFE |
-| `seo.json` | No | Adds a `<b:elseif>` SEO branch (missing triggers a warning) |
+| `<page>.css` | No | Scoped inside route's `<b:elseif>` in `<!-- {{ROUTE_HEAD}} -->` |
+| `tags.html` | No | Scoped inside route's `<b:elseif>` in `<!-- {{ROUTE_HEAD}} -->` |
+| `head.js` | No | Scoped inside route's `<b:elseif>` in `<!-- {{ROUTE_HEAD}} -->` |
+| `body.js` | No | Scoped inside route's `<b:if>`/`<b:elseif>` in `<!-- {{ROUTE_BODY_JS}} -->` |
+| `seo.json` | No | Per-route SEO overrides (missing falls back to `global/seo.json` + warning) |
+
+*\*Required unless the folder only contains `<page>.html`.*
 
 ## Template Markers (`template.xml`)
 
@@ -72,19 +117,20 @@ Each marker must appear **exactly once**:
 
 | Marker | Source |
 | :--- | :--- |
-| `<!-- {{SEO_TAGS}} -->` | Generated by `SEO/seo.py` |
-| `/* {{APP_JS}} */` | `global/global.js` + `pages/home/home.js` + standalone `<page>.js` files |
+| `<!-- {{GLOBAL_TAGS}} -->` | `global/tags.html` (after favicon, before `<b:skin>`) |
+| `<!-- {{GLOBAL_HEAD_JS}} -->` | `global/head.js` (before `global.css`) |
 | `/* {{GLOBAL_CSS}} */` | `global/global.css` |
-| `<!-- {{CUSTOM_PAGES_CSS}} -->` | Standalone `<page>.css` `<style>` blocks |
-| `/* {{HOME_CSS}} */` | `pages/home/home.css` |
+| `<!-- {{ROUTE_HEAD}} -->` | Single `<b:if>`/`<b:elseif>`/`<b:else/>` block: SEO + `tags.html` + `head.js` + `<page>.css` per route |
 | `<!-- {{SVG_SPRITE}} -->` | `global/icons.svg` |
 | `<!-- {{HOME_HTML}} -->` | Hydrated `pages/home/home.html` |
+| `<!-- {{GLOBAL_BODY_JS}} -->` | `global/body.js` (right before `</body>`) |
+| `<!-- {{ROUTE_BODY_JS}} -->` | Single `<b:if>`/`<b:elseif>` block of per-route `body.js` scripts (omitted if none) |
 
 ## Token Syntax
 
 | Token | Output |
 | :--- | :--- |
-| `{{KEY}}` | HTML-escaped value from `global/config.json` or `SEO/config.json` |
+| `{{KEY}}` | HTML-escaped value from `global/config.json` or `global/seo.json` |
 | `{{href:EMAIL*}}` | `mailto:<val>` |
 | `{{href:PHONE*}}` | `tel:<digits>` (keeps leading `+`; `#` if no digits) |
 | `{{href:WHATSAPP*}}` | `https://wa.me/<digits>` (fails build if no digits) |
@@ -93,7 +139,7 @@ Each marker must appear **exactly once**:
 
 ## `global/config.json`
 
-Flat `"KEY": "string"` pairs (merged with `SEO/config.json`; no duplicate or circular keys). Any extra key becomes a `{{KEY}}` / `{{href:KEY}}` token.
+Flat `"KEY": "string"` pairs (merged with `global/seo.json`; no duplicate or circular keys). Any extra key becomes a `{{KEY}}` / `{{href:KEY}}` token.
 
 ```json
 {
@@ -123,7 +169,7 @@ Flat `"KEY": "string"` pairs (merged with `SEO/config.json`; no duplicate or cir
 
 *\*Required as long as referenced in `template.xml` or a page's HTML.*
 
-## `SEO/config.json`
+## `global/seo.json`
 
 ```json
 {
@@ -159,9 +205,23 @@ Flat `"KEY": "string"` pairs (merged with `SEO/config.json`; no duplicate or cir
 | `OG_IMAGE_HEIGHT` | No | `"630"` | Set `""` to omit (omitting key uses `"630"`) |
 | `TWITTER_CARD` | No | `"summary_large_image"` | `twitter:card` |
 
+## `pages/<page>/route.json`
+
+Declares the page's unique URL path (used by `routes.py` for both `<head>` and end-of-`<body>` `<b:if>`/`<b:elseif>` blocks). Only `"path"` is allowed; unknown keys, missing values, empty values, or duplicate paths fail the build.
+
+```json
+{
+  "path": "/p/example.html"
+}
+```
+
+- `pages/home/route.json` is required and must be `{"path": "/"}`.
+- `"/"` is reserved for `pages/home/` and rejected in other folders.
+- Built-in Blogger views (`error`, `archive`, `search`, and fallback `default` `<b:else/>`) are registered directly in `routes.py`.
+
 ## `pages/<page>/seo.json`
 
-Values must be strings or `0`. Unknown keys fail the build.
+Values must be strings or `0`. Unknown keys (including `"path"`, which belongs in `route.json`) fail the build.
 
 - Omit or `""` → inherits default (omits tag if default is empty)
 - `0` or `"0"` → disables/omits that tag
@@ -169,7 +229,6 @@ Values must be strings or `0`. Unknown keys fail the build.
 
 ```json
 {
-  "path": "/p/example.html",
   "title": "{{DYNAMIC_NAME}} {{SEP}} {{WEBSITE_NAME}}",
   "description": "",
   "robots": "index, follow, max-image-preview:large",
@@ -192,7 +251,6 @@ Values must be strings or `0`. Unknown keys fail the build.
 
 | Variable | Required | Default (home / page) | Output |
 | :--- | :--- | :--- | :--- |
-| `path` | Yes | — | Unique URL path starting with `/` (`"/"` = homepage branch) |
 | `title` | No | `HOMEPAGE_TITLE` / `DEFAULT_TITLE` | `<title>`, `og:title`, `twitter:title`, JSON-LD `name` |
 | `description` | No | `DEFAULT_DESCRIPTION` | `description`, `og:description`, `twitter:description`, JSON-LD `description` |
 | `robots` | No | `DEFAULT_ROBOTS` | `meta[name='robots']` |
@@ -211,21 +269,37 @@ Values must be strings or `0`. Unknown keys fail the build.
 | `schema_type` | No | `"WebSite"` / `"WebPage"` | JSON-LD `@type` |
 | `schema_url` | No | homepage / page canonical `.jsonEscaped` | JSON-LD `url` |
 
-Also generated automatically: `404`, archive, search (`noindex, follow`), and fallback `<b:else/>` (no JSON-LD).
+Also generated automatically via `routes.py`: `404`, archive, search (`noindex, follow`), and fallback `<b:else/>` (no JSON-LD).
+
+## Head Tags (`tags.html`)
+
+Both `global/tags.html` and `pages/<page>/tags.html` inject raw `<head>` markup directly into XML (not CDATA). `{{KEY}}` tokens and `<use href="#id"/>` icon checks run automatically, and each file is validated as an XML fragment with Blogger namespaces (`xmlns`, `xmlns:b`, `xmlns:data`, `xmlns:expr`).
+
+```html
+<link href='https://fonts.googleapis.com' rel='preconnect'/>
+<link crossorigin='anonymous' href='https://fonts.gstatic.com' rel='preconnect'/>
+<link href='https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap' rel='stylesheet'/>
+```
+
+Use XHTML/XML syntax: self-close `<meta .../>` and `<link .../>`, escape `&` as `&amp;` in URLs, use explicit attribute values (e.g. `crossorigin='anonymous'`), and wrap inline `<script>` bodies containing `<`, `>`, or `&` in `//<![CDATA[ ... //]]>`.
 
 ## JavaScript Execution
 
-All JS files are bundled inside one IIFE in `<head>` in this order: `global/global.js` → `pages/home/home.js` → standalone `<page>.js`. They share scope without polluting `window`.
+Each non-empty `head.js` and `body.js` is emitted as its own standalone CDATA `<script type='text/javascript'>` block (no forced outer IIFE or `'use strict'`), so third-party snippets keep global scope. Empty or missing files emit nothing.
 
-- **Outside `onReady(...)`:** runs immediately before `<body>` exists (useful for shared helpers, `localStorage`, or setting attributes on `document.documentElement`). Page elements and `document.body` are `null` here.
-- **Inside `onReady(function () { ... })`:** helper from `global/global.js` that runs once the DOM is ready (or immediately if already loaded). Use it for DOM queries and event listeners.
+- **`head.js`** (`global/` and `pages/<page>/`): runs inside `<head>` before page CSS and before `<body>` exists (use for pre-DOM setup, anti-FOUC classes, or globals). If code in `head.js` needs the DOM, use `document.addEventListener('DOMContentLoaded', ...)`. Page `head.js` is scoped inside the route's `<head>` `<b:if>`/`<b:elseif>` branch.
+- **`body.js`** (`global/` and `pages/<page>/`): runs at the end of `<body>`, right before `</body>`, so the DOM already exists and no ready wrapper is needed. Page `body.js` is scoped inside the shared end-of-`<body>` `<b:if>`/`<b:elseif>` block.
+- `global/body.js` wraps its own variables in `(function () { 'use strict'; ... })();` so nothing leaks onto `window`.
 
 ## Rules & Gotchas
 
-- No `]]>` inside CSS or JS files (breaks XML CDATA blocks).
-- All `<use href="#id"/>` in JS and page HTML must exist in `global/icons.svg` (note: `template.xml` itself is not checked).
+- All JavaScript lives in `head.js` or `body.js` (`global/global.js` and `pages/<page>/<page>.js` fail the build).
+- Putting `"path"` in `seo.json` fails the build — declare `"path"` in `route.json`.
+- Missing or empty `route.json` / `"path"` fails the build for `pages/home/` and any standalone page containing `seo.json`, `<page>.css`, `tags.html`, `head.js`, or `body.js`. An HTML-only standalone folder emits a warning and still writes `output/<page>.html`.
+- No `]]>` inside CSS, `head.js`, or `body.js` files (breaks XML CDATA blocks).
+- All `<use href="#id"/>` in `tags.html`, `head.js`, `body.js`, and page HTML must exist in `global/icons.svg` (note: `template.xml` itself is not checked).
 - Optional missing/empty keys allowed by `build.py`: `OG_IMAGE_URL`, `OG_IMAGE_ALT`, `HOMEPAGE_LOGO_URL`.
-- Any unresolved `{{...}}` fails the build; escape literal braces in HTML as `&#123;&#123;...&#125;&#125;`.
+- Any unresolved `{{...}}` fails the build (including inside `head.js` and `body.js`); escape literal braces in HTML as `&#123;&#123;...&#125;&#125;`.
 - Use explicit XML boolean attributes (e.g. `hidden="hidden"`, not `hidden`).
 - Removing a folder from `pages/` does not delete its old file in `output/` — clean `output/` manually.
 - `REQUIRED_ROOT_IDS` in `build.py` (`{}` by default) can require a specific `id="..."` in a page's HTML.

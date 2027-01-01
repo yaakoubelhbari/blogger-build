@@ -1,5 +1,4 @@
 {
-  "path": "/",
   "title": "{{WEBSITE_NAME}} {{SEP}} {{TAGLINE}}",
   "description": "A zero-dependency Python build and SEO pipeline that compiles modular templates, global assets, and standalone pages into validated Blogger XML and HTML.",
   "robots": "",

@@ -6,7 +6,7 @@
         Build clean Blogger themes from modular source files
       </h1>
       <p class="lp-hero-subtitle">
-        Blogger Build is a zero-dependency Python pipeline that compiles your base template, global CSS/JS/SVG assets, per-page SEO rules, and standalone pages into validated Blogger XML and HTML artifacts.
+        Blogger Build is a zero-dependency Python pipeline that compiles your base template, global assets, route-scoped head and body blocks, per-page SEO rules, and standalone pages into validated Blogger XML and HTML artifacts.
       </p>
       <div class="lp-hero-actions">
         <a class="bs-btn bs-btn-primary lp-btn-lg" href="#features">
@@ -40,7 +40,7 @@
         </div>
         <h3 class="lp-card-title">Modular source layout</h3>
         <p class="lp-card-desc">
-          Separate <code>template.xml</code>, <code>global/</code> assets, <code>SEO/</code> rules, and per-page folders under <code>pages/</code>. Your base template is never mutated by builds.
+          Separate <code>template.xml</code>, <code>routes.py</code>, <code>seo.py</code>, <code>global/</code> assets, and per-page folders under <code>pages/</code>. Your base template is never mutated by builds.
         </p>
       </article>
 
@@ -51,9 +51,9 @@
           </span>
           <span class="lp-benefit-num">02</span>
         </div>
-        <h3 class="lp-card-title">Per-route SEO generation</h3>
+        <h3 class="lp-card-title">Unified route scoping</h3>
         <p class="lp-card-desc">
-          <code>SEO/seo.py</code> generates conditional <code>b:if</code> and <code>b:elseif</code> branches for meta, canonical, Open Graph, Twitter Card, and JSON-LD tags.
+          <code>routes.py</code> wraps each route&#39;s <code>seo.py</code> tags, <code>tags.html</code>, <code>head.js</code>, CSS, and <code>body.js</code> inside shared <code>b:if</code> and <code>b:elseif</code> branches.
         </p>
       </article>
 
@@ -79,7 +79,7 @@
         </div>
         <h3 class="lp-card-title">Strict pre-write validation</h3>
         <p class="lp-card-desc">
-          Validates CDATA safety, SVG symbol references, duplicate or circular config keys, unresolved tokens, and final XML well-formedness.
+          Validates <code>route.json</code>, XML fragments, CDATA safety, SVG symbol references, config keys, unresolved tokens, and final XML well-formedness.
         </p>
       </article>
 
@@ -126,7 +126,7 @@
         <span class="lp-step-label">Step 01</span>
         <h3 class="lp-step-title">Configure global tokens</h3>
         <p class="lp-step-desc">
-          Add site identity and contact values in <code>global/config.json</code>, and define global SEO defaults in <code>SEO/config.json</code>.
+          Add site identity and contact values in <code>global/config.json</code>, and define global SEO defaults in <code>global/seo.json</code>.
         </p>
       </li>
 
@@ -134,7 +134,7 @@
         <span class="lp-step-label">Step 02</span>
         <h3 class="lp-step-title">Author pages &amp; assets</h3>
         <p class="lp-step-desc">
-          Update <code>pages/home/</code> for the homepage and add standalone folders under <code>pages/</code> with HTML, CSS, JS, and optional <code>seo.json</code>.
+          Update <code>pages/home/</code> or add folders under <code>pages/</code> with <code>route.json</code>, HTML, CSS, optional <code>tags.html</code>, <code>head.js</code>, <code>body.js</code>, and <code>seo.json</code>.
         </p>
       </li>
 
@@ -142,7 +142,7 @@
         <span class="lp-step-label">Step 03</span>
         <h3 class="lp-step-title">Run the build script</h3>
         <p class="lp-step-desc">
-          Execute <code>python3 build.py</code> to inline CSS, wrap JS in an IIFE, inject the SVG sprite, generate SEO tags, and validate the XML.
+          Execute <code>python3 build.py</code> to scope per-route SEO, tags, CSS, and standalone <code>head.js</code>/<code>body.js</code> blocks, inject the SVG sprite, and validate the XML.
         </p>
       </li>
 
@@ -167,24 +167,12 @@
       <div class="bb-cmd-list">
         <div class="bb-cmd-row">
           <code>python3 build.py</code>
-          <button class="bb-cmd-copy" type="button" data-copy-text="python3 build.py" aria-label="Copy build command">
-            <svg aria-hidden="true"><use href="#icon-copy"/></svg>
-            <span>Copy</span>
-          </button>
         </div>
         <div class="bb-cmd-row">
-          <code>python3 SEO/seo.py --check</code>
-          <button class="bb-cmd-copy" type="button" data-copy-text="python3 SEO/seo.py --check" aria-label="Copy SEO check command">
-            <svg aria-hidden="true"><use href="#icon-copy"/></svg>
-            <span>Copy</span>
-          </button>
+          <code>python3 seo.py --check</code>
         </div>
         <div class="bb-cmd-row">
-          <code>python3 SEO/seo.py</code>
-          <button class="bb-cmd-copy" type="button" data-copy-text="python3 SEO/seo.py" aria-label="Copy SEO print command">
-            <svg aria-hidden="true"><use href="#icon-copy"/></svg>
-            <span>Copy</span>
-          </button>
+          <code>python3 seo.py</code>
         </div>
       </div>
       <div class="lp-cta-actions">
@@ -194,7 +182,7 @@
         </a>
         <a class="bs-btn lp-cta-secondary" href="{{CONTACT_PATH}}">Contact</a>
       </div>
-      <p class="lp-cta-reassurance" id="bb-copy-status" role="status" aria-live="polite">
+      <p class="lp-cta-reassurance">
         Full config and placeholder documentation is included in <code>README.md</code>.
       </p>
     </div>

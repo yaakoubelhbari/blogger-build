@@ -4,17 +4,21 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import html
 import json
 import re
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
+
+from routes import Route, RouteError, discover_routes, render_conditional
+
+
 GLOBAL_CONFIG_FILE = ROOT / "global" / "config.json"
-SEO_CONFIG_FILE = ROOT / "SEO" / "config.json"
+SEO_CONFIG_FILE = ROOT / "global" / "seo.json"
 PAGES_DIR = ROOT / "pages"
 
 DYNAMIC_NAME_TOKEN = "{{DYNAMIC_NAME}}"
@@ -39,25 +43,11 @@ SEO_TAG_FIELDS = (
     "schema_type",
     "schema_url",
 )
-PAGE_SEO_KEYS = frozenset(("path", *SEO_TAG_FIELDS))
-URL_PATH_PATTERN = re.compile(r"/(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*")
+PAGE_SEO_KEYS = frozenset(SEO_TAG_FIELDS)
 
 
 class SeoError(Exception):
     """Raised when an SEO config or page declaration is invalid."""
-
-
-@dataclass(frozen=True)
-class PageSeo:
-    path: str
-    tags: dict[str, str | None]
-
-
-@dataclass(frozen=True)
-class DiscoveredPageSeo:
-    homepage: PageSeo | None
-    pages: tuple[PageSeo, ...]
-    warnings: tuple[str, ...]
 
 
 def _escape_xml_text(value: str) -> str:
@@ -226,7 +216,9 @@ def _resolve_tag_values(
     }
 
 
-def _load_page_seo(page_dir: Path, config: dict[str, str]) -> PageSeo:
+def _load_page_seo(
+    page_dir: Path, config: dict[str, str], is_home: bool
+) -> dict[str, str | None]:
     seo_file = page_dir / "seo.json"
     rel = seo_file.relative_to(ROOT).as_posix()
     raw = _read_json_dict(seo_file, allow_zero=True)
@@ -235,67 +227,8 @@ def _load_page_seo(page_dir: Path, config: dict[str, str]) -> PageSeo:
     if unknown_keys:
         raise SeoError(f"{rel} contains unknown field(s): {', '.join(unknown_keys)}.")
 
-    raw_path = raw.get("path")
-    if not isinstance(raw_path, str) or not raw_path.strip():
-        raise SeoError(f"{rel}: required field 'path' must be a non-empty URL path.")
-    path_val = raw_path.strip()
-    if not URL_PATH_PATTERN.fullmatch(path_val):
-        raise SeoError(
-            f"{rel}: 'path' must be a valid URL path starting with '/' (got {path_val!r})."
-        )
-
-    is_home = path_val == "/"
-
     defaults = _default_tag_values(config, is_home, rel)
-    tags = _resolve_tag_values(raw, defaults, config, rel, is_home)
-
-    return PageSeo(path=path_val, tags=tags)
-
-
-def discover_page_seos(pages_dir: Path, config: dict[str, str]) -> DiscoveredPageSeo:
-    if not pages_dir.is_dir():
-        raise SeoError(f"Missing pages directory: {pages_dir}")
-
-    home_seo: PageSeo | None = None
-    other_seos: list[PageSeo] = []
-    warnings: list[str] = []
-    seen_paths: dict[str, str] = {}
-
-    for entry in sorted(pages_dir.iterdir(), key=lambda p: p.name):
-        if not entry.is_dir() or entry.name.startswith(".") or entry.name.startswith("__"):
-            continue
-        seo_file = entry / "seo.json"
-        if not seo_file.is_file():
-            warnings.append(
-                f"pages/{entry.name} has no seo.json "
-                "(skipping page-specific SEO condition)."
-            )
-            continue
-
-        page_seo = _load_page_seo(entry, config)
-        if page_seo.path in seen_paths:
-            raise SeoError(
-                f"Duplicate SEO path {page_seo.path!r} in pages/{entry.name}/seo.json "
-                f"(already declared in {seen_paths[page_seo.path]})."
-            )
-        seen_paths[page_seo.path] = f"pages/{entry.name}/seo.json"
-
-        if page_seo.path == "/":
-            home_seo = page_seo
-        else:
-            other_seos.append(page_seo)
-
-    return DiscoveredPageSeo(homepage=home_seo, pages=tuple(other_seos), warnings=tuple(warnings))
-
-
-def _page_condition(path: str) -> str:
-    escaped_path = _escape_xml_attr(path)
-    return (
-        "<b:elseif cond='data:view.isPage and "
-        "data:view.url.canonical == "
-        f"path(data:blog.homepageUrl.canonical, &quot;{escaped_path}&quot;)"
-        "'/>"
-    )
+    return _resolve_tag_values(raw, defaults, config, rel, is_home)
 
 
 def _render_json_ld(schema_obj: dict[str, str], indent: str) -> str:
@@ -416,80 +349,94 @@ def _render_route_tags(tags: dict[str, str | None], indent: str) -> list[str]:
     return lines
 
 
-def _append_section_break(lines: list[str]) -> None:
-    if lines and lines[-1] != "":
-        lines.append("")
+def build_seo_by_route(
+    routes: Sequence[Route],
+    config: dict[str, str],
+    warnings: list[str] | None = None,
+) -> dict[str, str]:
+    """Build raw SEO/meta/OpenGraph/Twitter/JSON-LD markup keyed by route name."""
+    sep = config.get("SEP", "|").strip()
+    website_name = config.get("WEBSITE_NAME", "").strip()
+    seo_by_route: dict[str, str] = {}
+
+    def _emit_warning(message: str) -> None:
+        if warnings is None:
+            print(f"SEO warning: {message}", file=sys.stderr)
+        else:
+            warnings.append(message)
+
+    for route in routes:
+        if route.kind in {"home", "page"}:
+            if route.page_dir is None:
+                raise SeoError(f"Route {route.name!r} is missing page_dir.")
+            is_home = route.kind == "home"
+            seo_file = route.page_dir / "seo.json"
+            if seo_file.is_file():
+                tags = _load_page_seo(route.page_dir, config, is_home=is_home)
+            else:
+                _emit_warning(
+                    f"pages/{route.name}/ has no seo.json "
+                    "(using global/seo.json defaults)."
+                )
+                tags = _resolve_tag_values(
+                    {},
+                    _default_tag_values(config, is_home=is_home, source_label="global/seo.json"),
+                    config,
+                    "global/seo.json",
+                    is_home,
+                )
+            lines = _render_route_tags(tags, indent="")
+            seo_by_route[route.name] = "\n".join(lines).strip("\n")
+        elif route.name == "error":
+            error_title = f"404 {sep} {website_name}".strip() if website_name else "404"
+            seo_by_route[route.name] = "\n".join(
+                [
+                    _render_meta_tag("name", "robots", "noindex, follow", ""),
+                    _render_title_tag(error_title, ""),
+                ]
+            )
+        elif route.name == "archive":
+            seo_by_route[route.name] = "\n".join(
+                [
+                    _render_meta_tag("name", "robots", "noindex, follow", ""),
+                    "<title><data:view.archive.rangeMessage/> "
+                    f"{_escape_xml_text(sep)} {_escape_xml_text(website_name)}</title>",
+                ]
+            )
+        elif route.name == "search":
+            seo_by_route[route.name] = "\n".join(
+                [
+                    _render_meta_tag("name", "robots", "noindex, follow", ""),
+                    "<title><data:view.search.query.escaped/> "
+                    f"{_escape_xml_text(sep)} {_escape_xml_text(website_name)}</title>",
+                ]
+            )
+        elif route.kind == "default":
+            default_tags = _resolve_tag_values(
+                {},
+                _default_tag_values(config, is_home=False, source_label="global/seo.json"),
+                config,
+                "global/seo.json",
+                False,
+            )
+            for field in ("schema_enabled", "schema_context", "schema_type", "schema_url"):
+                default_tags[field] = None
+            lines = _render_route_tags(default_tags, indent="")
+            seo_by_route[route.name] = "\n".join(lines).strip("\n")
+        else:
+            raise SeoError(f"Unsupported built-in route: {route.name!r}")
+
+    return seo_by_route
 
 
 def build_seo_tags(
-    pages_dir: Path,
+    routes: Sequence[Route],
     config: dict[str, str],
     warnings: list[str] | None = None,
 ) -> str:
     """Build Blogger conditional SEO/meta/OpenGraph/Twitter/JSON-LD block."""
-    discovered = discover_page_seos(pages_dir, config)
-    if warnings is None:
-        for warning in discovered.warnings:
-            print(f"SEO warning: {warning}", file=sys.stderr)
-    else:
-        warnings.extend(discovered.warnings)
-
-    sep = config.get("SEP", "|").strip()
-    website_name = config.get("WEBSITE_NAME", "").strip()
-    default_tags = _resolve_tag_values(
-        {},
-        _default_tag_values(config, is_home=False, source_label="SEO/config.json"),
-        config,
-        "SEO/config.json",
-        False,
-    )
-    home_tags = discovered.homepage.tags if discovered.homepage else _resolve_tag_values(
-        {},
-        _default_tag_values(config, is_home=True, source_label="SEO/config.json"),
-        config,
-        "SEO/config.json",
-        True,
-    )
-
-    lines: list[str] = []
-    lines.append("<b:if cond='data:view.isHomepage'>")
-    lines.extend(_render_route_tags(home_tags, indent="    "))
-
-    for page_seo in discovered.pages:
-        _append_section_break(lines)
-        lines.append(_page_condition(page_seo.path))
-        lines.extend(_render_route_tags(page_seo.tags, indent="    "))
-
-    error_title = f"404 {sep} {website_name}".strip() if website_name else "404"
-    _append_section_break(lines)
-    lines.append("<b:elseif cond='data:view.isError'/>")
-    lines.append(_render_meta_tag("name", "robots", "noindex, follow", "    "))
-    lines.append(_render_title_tag(error_title, "    "))
-
-    _append_section_break(lines)
-    lines.append("<b:elseif cond='data:view.isArchive'/>")
-    lines.append(_render_meta_tag("name", "robots", "noindex, follow", "    "))
-    lines.append(
-        "    <title><data:view.archive.rangeMessage/> "
-        f"{_escape_xml_text(sep)} {_escape_xml_text(website_name)}</title>"
-    )
-
-    _append_section_break(lines)
-    lines.append("<b:elseif cond='data:view.isSearch'/>")
-    lines.append(_render_meta_tag("name", "robots", "noindex, follow", "    "))
-    lines.append(
-        "    <title><data:view.search.query.escaped/> "
-        f"{_escape_xml_text(sep)} {_escape_xml_text(website_name)}</title>"
-    )
-
-    _append_section_break(lines)
-    lines.append("<b:else/>")
-    for field in ("schema_enabled", "schema_context", "schema_type", "schema_url"):
-        default_tags[field] = None
-    lines.extend(_render_route_tags(default_tags, indent="    "))
-    lines.append("</b:if>")
-
-    return "\n".join(lines)
+    seo_by_route = build_seo_by_route(routes, config, warnings=warnings)
+    return render_conditional([(route, seo_by_route[route.name]) for route in routes])
 
 
 def _load_merged_config_standalone() -> dict[str, str]:
@@ -514,7 +461,7 @@ def _load_merged_config_standalone() -> dict[str, str]:
         raise SeoError("global/config.json: WEBSITE_NAME must not be missing or empty.")
     for key in ("DEFAULT_TITLE", "DEFAULT_DESCRIPTION", "HOMEPAGE_TITLE"):
         if not raw_config.get(key, "").strip():
-            raise SeoError(f"SEO/config.json: {key} must not be missing or empty.")
+            raise SeoError(f"global/seo.json: {key} must not be missing or empty.")
 
     resolved: dict[str, str] = {}
 
@@ -559,8 +506,9 @@ def main() -> int:
 
     try:
         config = _load_merged_config_standalone()
-        rendered = build_seo_tags(PAGES_DIR, config)
-    except SeoError as exc:
+        routes = discover_routes(PAGES_DIR)
+        rendered = build_seo_tags(routes, config)
+    except (SeoError, RouteError) as exc:
         print(f"SEO error: {exc}", file=sys.stderr)
         return 1
 
